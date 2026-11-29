@@ -155,7 +155,7 @@ nammy chat --stream
 | **Version control** | git |
 | **Packages** | pkg (npm, pip, cargo, go, apt, brew, winget) |
 | **Containers** | docker |
-| **Databases** | db (SQLite, PostgreSQL, MySQL) |
+| **Databases** | db (SQLite, PostgreSQL, MySQL), mongodb, cassandra, memcached |
 | **Remote** | ssh |
 | **GitHub** | github |
 | **Code quality** | lint |
@@ -169,6 +169,18 @@ nammy chat --stream
 | **Integration** | webhook, task |
 | **Health** | health |
 | **Extensibility** | `mcp__*__*` (any MCP server tool) |
+| **Serverless** | lambda, azureFunctions, gcf, cloudflareWorkers |
+| **Containers Registry** | ecr, gcr, acr |
+| **Data Pipeline** | airflow |
+| **Data Warehouse** | bigquery |
+| **CDN** | fastly |
+| **Object Storage** | b2 (Backblaze), r2 (Cloudflare R2) |
+| **Chaos Engineering** | chaosMesh |
+| **AI/ML** | huggingface |
+| **Cost Management** | costMgmt (AWS, Azure, GCP) |
+| **Certificate** | acme (Let's Encrypt) |
+| **Service Discovery** | etcd, consul |
+| **Message Queue** | nats |
 
 ## Advanced Features
 
