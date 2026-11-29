@@ -117,7 +117,9 @@ jobs:
 
       - name: Check for hardcoded secrets
         run: |
-          if grep -r "sk-" src/ bin/ scripts/ --include="*.js" 2>/dev/null | grep -v node_modules; then
+          # Match actual API key patterns only (20+ alphanumeric chars after prefix)
+          # Scan src/ and bin/ only - scripts/lint.js legitimately contains detection regexes
+          if grep -rEn "(sk|ghp|gho|ghu|ghs|ghr)_[a-zA-Z0-9]{20,}" src/ bin/ --include="*.js" 2>/dev/null; then
             echo "❌ Potential API key found in source code"
             exit 1
           fi

@@ -4,8 +4,8 @@
  * Compiles and prepares nammy-cli for distribution
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync, rmSync } from 'node:fs';
+import { join, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 
 const ROOT = process.cwd();
@@ -28,8 +28,8 @@ async function build() {
   for (const file of files) {
     const relPath = file.slice(SRC.length + 1);
     const distPath = join(DIST, relPath);
-    const distDir = distPath.split(join.sep).slice(0, -1).join(join.sep);
-    if (!existsSync(distDir)) mkdirSync(distDir, { recursive: true });
+    const distDir = dirname(distPath);
+    if (distDir && !existsSync(distDir)) mkdirSync(distDir, { recursive: true });
 
     // Read and process file
     let content = readFileSync(file, 'utf8');
@@ -60,7 +60,17 @@ async function build() {
     const src = join(ROOT, file);
     if (existsSync(src)) {
       const content = readFileSync(src, 'utf8');
-      writeFileSync(join(DIST, file), content, { mode: 0o644 });
+      const dest = join(DIST, file);
+      // If dest exists as a directory, remove it first
+      try {
+        const destStat = statSync(dest);
+        if (destStat.isDirectory()) {
+          rmSync(dest, { recursive: true });
+        }
+      } catch {
+        // File doesn't exist yet, that's fine
+      }
+      writeFileSync(dest, content, { mode: 0o644 });
       console.log(`   ✓ ${file}`);
     }
   }

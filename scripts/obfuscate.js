@@ -5,7 +5,7 @@
  */
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 
 const ROOT = process.cwd();
 const SRC = join(ROOT, 'src');
@@ -1012,7 +1012,7 @@ function obfuscate() {
   for (const file of files) {
     const relPath = file.slice(SRC.length + 1);
     const distPath = join(DIST, relPath);
-    const distDir = distPath.split(join.sep).slice(0, -1).join(join.sep);
+    const distDir = dirname(distPath);
     if (!existsSync(distDir)) mkdirSync(distDir, { recursive: true });
 
     try {
