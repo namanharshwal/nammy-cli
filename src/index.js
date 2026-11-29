@@ -50,6 +50,28 @@ import { Cache } from './cache/index.js';
 import { getMetrics } from './metrics/index.js';
 import { authLogin, authLogout, authStatus, authToken } from './auth/index.js';
 import { aliasSet, aliasRemove, aliasList, aliasResolve } from './alias/index.js';
+import { mongodb } from './tools/mongodb.js';
+import { cassandra } from './tools/cassandra.js';
+import { memcached } from './tools/memcached.js';
+import { nats } from './tools/nats.js';
+import { etcd } from './tools/etcd.js';
+import { consul } from './tools/consul.js';
+import { lambda } from './tools/lambda.js';
+import { azureFunctions } from './tools/azureFunctions.js';
+import { gcf } from './tools/gcf.js';
+import { cloudflareWorkers } from './tools/cloudflareWorkers.js';
+import { acme } from './tools/acme.js';
+import { ecr } from './tools/ecr.js';
+import { gcr } from './tools/gcr.js';
+import { acr } from './tools/acr.js';
+import { airflow } from './tools/airflow.js';
+import { bigquery } from './tools/bigquery.js';
+import { fastly } from './tools/fastly.js';
+import { b2 } from './tools/b2.js';
+import { r2 } from './tools/r2.js';
+import { chaosMesh } from './tools/chaosMesh.js';
+import { huggingface } from './tools/huggingface.js';
+import { costMgmt } from './tools/costMgmt.js';
 
 const PROVIDER_CLASSES = {
   'openai-compatible': OpenAICompatibleProvider,
@@ -128,6 +150,28 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
   if (cmd === 'tag') return handleTagCommand(args);
   if (cmd === 'wait') return handleWaitCommand(args, getWorkdir(config));
   if (cmd === 'watch') return handleWatchCommand(args, getWorkdir(config));
+  if (cmd === 'mongodb') return handleMongoDBCommand(args);
+  if (cmd === 'cassandra') return handleCassandraCommand(args);
+  if (cmd === 'memcached') return handleMemcachedCommand(args);
+  if (cmd === 'nats') return handleNATSCommand(args);
+  if (cmd === 'etcd') return handleEtcdCommand(args);
+  if (cmd === 'consul') return handleConsulCommand(args);
+  if (cmd === 'lambda') return handleLambdaCommand(args);
+  if (cmd === 'azureFunctions') return handleAzureFunctionsCommand(args);
+  if (cmd === 'gcf') return handleGCFCommand(args);
+  if (cmd === 'cloudflareWorkers') return handleCloudflareWorkersCommand(args);
+  if (cmd === 'acme') return handleACMECommand(args);
+  if (cmd === 'ecr') return handleECRCommand(args);
+  if (cmd === 'gcr') return handleGCRCommand(args);
+  if (cmd === 'acr') return handleACRCommand(args);
+  if (cmd === 'airflow') return handleAirflowCommand(args);
+  if (cmd === 'bigquery') return handleBigQueryCommand(args);
+  if (cmd === 'fastly') return handleFastlyCommand(args);
+  if (cmd === 'b2') return handleB2Command(args);
+  if (cmd === 'r2') return handleR2Command(args);
+  if (cmd === 'chaosMesh') return handleChaosMeshCommand(args);
+  if (cmd === 'huggingface') return handleHuggingFaceCommand(args);
+  if (cmd === 'costMgmt') return handleCostMgmtCommand(args);
 
   // --- chat ---
   if (cmd === 'chat') {
@@ -135,7 +179,7 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
   }
 
   // --- single-shot prompt ---
-  if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch'].includes(cmd))) {
+  if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt'].includes(cmd))) {
     const prompt = [cmd, ...args].filter(Boolean).join(' ');
     return handleSingleShot(config, prompt, modelOverride, providerOverride, mcpManager, memory, confirmCallback);
   }
@@ -1312,4 +1356,268 @@ async function handleWatchCommand(args, workdir) {
   } else {
     console.log(result.content);
   }
+}
+
+// ============================================================================
+// MONGODB COMMAND
+// ============================================================================
+async function handleMongoDBCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [connectionString, database, collection, query, document, filter, update, id] = args.slice(1);
+  const result = await callTool('mongodb', { action, connectionString, database, collection, query, document, filter, update, id }, process.cwd());
+  if (result.error) { console.error(`${c('MongoDB error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// CASSANDRA COMMAND
+// ============================================================================
+async function handleCassandraCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [connectionString, keyspace, query, ...params] = args.slice(1);
+  const result = await callTool('cassandra', { action, connectionString, keyspace, query, params }, process.cwd());
+  if (result.error) { console.error(`${c('Cassandra error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// MEMCACHED COMMAND
+// ============================================================================
+async function handleMemcachedCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [key, value, ttl, ...servers] = args.slice(1);
+  const result = await callTool('memcached', { action, key, value, ttl, servers }, process.cwd());
+  if (result.error) { console.error(`${c('Memcached error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// NATS COMMAND
+// ============================================================================
+async function handleNATSCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [subject, message, queue, ...servers] = args.slice(1);
+  const result = await callTool('nats', { action, subject, message, queue, servers }, process.cwd());
+  if (result.error) { console.error(`${c('NATS error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// ETCD COMMAND
+// ============================================================================
+async function handleEtcdCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [key, value, prefix, ...endpoints] = args.slice(1);
+  const result = await callTool('etcd', { action, key, value, prefix, endpoints }, process.cwd());
+  if (result.error) { console.error(`${c('etcd error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// CONSUL COMMAND
+// ============================================================================
+async function handleConsulCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [host, token, name, address, port, id, kvKey, kvValue] = args.slice(1);
+  const result = await callTool('consul', { action, host, token, name, address, port, id, kvKey, kvValue }, process.cwd());
+  if (result.error) { console.error(`${c('Consul error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// LAMBDA COMMAND
+// ============================================================================
+async function handleLambdaCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [functionName, payload, qualifier, role, handler, runtime, region, s3Bucket, s3Key, invocationType] = args.slice(1);
+  const result = await callTool('lambda', { action, functionName, payload, qualifier, role, handler, runtime, region, s3Bucket, s3Key, invocationType }, process.cwd());
+  if (result.error) { console.error(`${c('Lambda error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// AZURE FUNCTIONS COMMAND
+// ============================================================================
+async function handleAzureFunctionsCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [functionApp, resourceGroup, storageAccount, location, runtime, version] = args.slice(1);
+  const result = await callTool('azureFunctions', { action, functionApp, resourceGroup, storageAccount, location, runtime, version }, process.cwd());
+  if (result.error) { console.error(`${c('Azure Functions error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// GCF COMMAND
+// ============================================================================
+async function handleGCFCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [project, functionName, region, entryPoint, runtime, sourceArchiveUrl, displayName, description] = args.slice(1);
+  const result = await callTool('gcf', { action, project, functionName, region, entryPoint, runtime, sourceArchiveUrl, displayName, description }, process.cwd());
+  if (result.error) { console.error(`${c('GCF error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// CLOUDFLARE WORKERS COMMAND
+// ============================================================================
+async function handleCloudflareWorkersCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [accountId, scriptName, script, apiToken] = args.slice(1);
+  const result = await callTool('cloudflareWorkers', { action, accountId, scriptName, script, apiToken }, process.cwd());
+  if (result.error) { console.error(`${c('Cloudflare Workers error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// ACME COMMAND
+// ============================================================================
+async function handleACMECommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [directory, email, domain, challengeType, termsOfServiceAgreed, orderUrl, challengeUrl, token, keyAuthorization, csr, certificateUrl, certificate] = args.slice(1);
+  const result = await callTool('acme', { action, directory, email, domain, challengeType, termsOfServiceAgreed, orderUrl, challengeUrl, token, keyAuthorization, csr, certificateUrl, certificate }, process.cwd());
+  if (result.error) { console.error(`${c('ACME error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// ECR COMMAND
+// ============================================================================
+async function handleECRCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [repository, region, imageIds, imageId, policyText] = args.slice(1);
+  const result = await callTool('ecr', { action, repository, region, imageIds, imageId, policyText }, process.cwd());
+  if (result.error) { console.error(`${c('ECR error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// GCR COMMAND
+// ============================================================================
+async function handleGCRCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [project, repository, region, image, tag, policyFile] = args.slice(1);
+  const result = await callTool('gcr', { action, project, repository, region, image, tag, policyFile }, process.cwd());
+  if (result.error) { console.error(`${c('GCR error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// ACR COMMAND
+// ============================================================================
+async function handleACRCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [registry, repository, resourceGroup, digest] = args.slice(1);
+  const result = await callTool('acr', { action, registry, repository, resourceGroup, digest }, process.cwd());
+  if (result.error) { console.error(`${c('ACR error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// AIRFLOW COMMAND
+// ============================================================================
+async function handleAirflowCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [host, username, password, dag_id, execution_date, task_id, conf, dry_run, task_ids, limit] = args.slice(1);
+  const result = await callTool('airflow', { action, host, username, password, dag_id, execution_date, task_id, conf, dry_run, task_ids, limit }, process.cwd());
+  if (result.error) { console.error(`${c('Airflow error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// BIGQUERY COMMAND
+// ============================================================================
+async function handleBigQueryCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [project, dataset, tableId, query, useLegacySql, maxResults, timeoutMs, dryRun, location, jobId, datasetId2, tableId2, writeDisposition, createDisposition, priority, projection] = args.slice(1);
+  const result = await callTool('bigquery', { action, project, dataset, tableId, query, useLegacySql, maxResults, timeoutMs, dryRun, location, jobId, datasetId, tableId, writeDisposition, createDisposition, priority, projection }, process.cwd());
+  if (result.error) { console.error(`${c('BigQuery error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// FASTLY COMMAND
+// ============================================================================
+async function handleFastlyCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [serviceId, version, name, address, port, ssl, condition, connect_timeout, first_byte_timeout, between_bytes_timeout, comment, url, start, end, by, region, format, apiKey] = args.slice(1);
+  const result = await callTool('fastly', { action, serviceId, version, name, address, port, ssl, condition, connect_timeout, first_byte_timeout, between_bytes_timeout, comment, url, start, end, by, region, format, apiKey }, process.cwd());
+  if (result.error) { console.error(`${c('Fastly error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// B2 COMMAND
+// ============================================================================
+async function handleB2Command(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [accountId, applicationKey, bucketName, bucketId, fileName, fileId, data, contentType, startFileName, maxFileCount, delimiter, author] = args.slice(1);
+  const result = await callTool('b2', { action, accountId, applicationKey, bucketName, bucketId, fileName, fileId, data, contentType, startFileName, maxFileCount, delimiter, author }, process.cwd());
+  if (result.error) { console.error(`${c('B2 error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// R2 COMMAND
+// ============================================================================
+async function handleR2Command(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [accountId, apiKey, bucketName, key, prefix, start_after, limit, body] = args.slice(1);
+  const result = await callTool('r2', { action, accountId, apiKey, bucketName, key, prefix, start_after, limit, body }, process.cwd());
+  if (result.error) { console.error(`${c('R2 error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// CHAOS MESH COMMAND
+// ============================================================================
+async function handleChaosMeshCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [namespace, resource, name, file, podSelector, mode, value, actionParam, direction, target, offset, domain, stressors] = args.slice(1);
+  const result = await callTool('chaosMesh', { action, namespace, resource, name, file, podSelector, mode, value, action: actionParam, direction, target, offset, domain, stressors }, process.cwd());
+  if (result.error) { console.error(`${c('Chaos Mesh error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// HUGGINGFACE COMMAND
+// ============================================================================
+async function handleHuggingFaceCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [modelId, spaceId, filename, data, apiKey, title, content, discussionId, tag, query, name, sdk, app_file, privateVal, description, headRef, baseRef] = args.slice(1);
+  const result = await callTool('huggingface', { action, modelId, spaceId, filename, data, apiKey, title, content, discussionId, tag, query, name, sdk, app_file, private: privateVal, description, headRef, baseRef }, process.cwd());
+  if (result.error) { console.error(`${c('HuggingFace error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
+}
+
+// ============================================================================
+// COST MGMT COMMAND
+// ============================================================================
+async function handleCostMgmtCommand(args) {
+  const { callTool } = await import('./tools/registry.js');
+  const [action] = args;
+  const [provider, start, end, granularity, dimension, service, scope, billingAccount, name, amount, timePeriod, timeframe, term] = args.slice(1);
+  const result = await callTool('costMgmt', { action, provider, start, end, granularity, dimension, service, scope, billingAccount, name, amount, timePeriod, timeframe, term }, process.cwd());
+  if (result.error) { console.error(`${c('Cost Mgmt error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
+  console.log(result.content);
 }
