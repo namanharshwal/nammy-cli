@@ -955,7 +955,7 @@ const REPLACE_MAP = new Map([
   ['output:', 'zx'],
   ['content:', 'zy'],
   ['role:', 'zz']
-);
+]);
 
 /**
  * Obfuscate identifier names

@@ -17,7 +17,7 @@ const INTEGRITY_FILE = join(LICENSE_DIR, 'integrity.sig');
 /**
  * Generate a unique machine ID based on system characteristics
  */
-export function generateMachineId() {
+export async function generateMachineId() {
   const { platform, arch, version, cpus, totalmem, hostname } = await import('node:os');
   const machineData = {
     platform: platform(),
@@ -34,7 +34,7 @@ export function generateMachineId() {
 /**
  * Generate a machine fingerprint for license binding
  */
-export function generateMachineFingerprint() {
+export async function generateMachineFingerprint() {
   const { platform, arch, release, cpus, totalmem, hostname, userInfo } = await import('node:os');
   const data = JSON.stringify({
     platform: platform(),

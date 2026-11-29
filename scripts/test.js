@@ -53,19 +53,19 @@ test('src/config.js exists', () => {
 });
 
 // Test 5: src/providers directory exists
-test('src/providers directory exists', () => {
+test('src/providers directory exists', async () => {
   const { existsSync } = await import('node:fs');
   assert(existsSync(join(ROOT, 'src', 'providers')), 'src/providers directory should exist');
 });
 
 // Test 6: src/tools directory exists
-test('src/tools directory exists', () => {
+test('src/tools directory exists', async () => {
   const { existsSync } = await import('node:fs');
   assert(existsSync(join(ROOT, 'src', 'tools')), 'src/tools directory should exist');
 });
 
 // Test 7: src/agent directory exists
-test('src/agent directory exists', () => {
+test('src/agent directory exists', async () => {
   const { existsSync } = await import('node:fs');
   assert(existsSync(join(ROOT, 'src', 'agent')), 'src/agent directory should exist');
 });
@@ -81,7 +81,7 @@ test('README.md exists', () => {
 });
 
 // Test 10: All source files have valid syntax
-test('All source files have valid syntax', () => {
+test('All source files have valid syntax', async () => {
   const { execFileSync } = await import('node:child_process');
   const { execSync } = await import('node:child_process');
   try {
