@@ -68,8 +68,8 @@ jobs:
           path: dist/
           retention-days: 30
 
-  release:
-    name: Release
+  deploy:
+    name: Deploy
     needs: build
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
@@ -92,7 +92,7 @@ jobs:
           name: nammy-cli-build
           path: dist/
 
-      - name: Create release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
         with:
           files: |
@@ -117,8 +117,6 @@ jobs:
 
       - name: Check for hardcoded secrets
         run: |
-          # Match actual API key patterns only (20+ alphanumeric chars after prefix)
-          # Scan src/ and bin/ only - scripts/lint.js legitimately contains detection regexes
           if grep -rEn "(sk|ghp|gho|ghu|ghs|ghr)_[a-zA-Z0-9]{20,}" src/ bin/ --include="*.js" 2>/dev/null; then
             echo "❌ Potential API key found in source code"
             exit 1
