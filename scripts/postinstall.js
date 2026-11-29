@@ -7,7 +7,6 @@
 import { existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
 
 console.log('🎉 nammy-cli Post-install Setup');
 console.log('=' .repeat(50));
@@ -17,13 +16,15 @@ const CLI_DIR = join(homedir(), '.nammy-cli');
 try {
   // Verify installation
   console.log('\n🔍 Verifying installation...');
-  
-  // Check if nammy command is available
-  try {
-    const version = execFileSync('nammy', ['--version'], { encoding: 'utf8' }).trim();
-    console.log(`✅ nammy CLI v${version} installed successfully`);
-  } catch (err) {
-    console.warn('⚠️  nammy command not found in PATH. You may need to restart your terminal.');
+
+  // Note: We don't check if 'nammy' is in PATH here because:
+  // 1. During npm ci in CI, the global link isn't set up yet
+  // 2. The PATH may not be refreshed in the current shell session
+  // Users can verify with 'nammy --version' after restarting their terminal
+
+  // Create config directory
+  if (!existsSync(CLI_DIR)) {
+    mkdirSync(CLI_DIR, { recursive: true });
   }
 
   // Create example config
@@ -52,19 +53,22 @@ try {
     updatedAt: new Date().toISOString()
   };
 
-  writeFileSync(join(configDir, 'config.example.json'), JSON.stringify(config, null, 2), { mode: 0o644 });
+  writeFileSync(join(configDir, 'config.example.json'), JSON.stringify(configExample, null, 2), { mode: 0o644 });
   console.log('✅ Created example config');
 
   console.log('\n🎉 nammy-cli installed successfully!');
   console.log('\n📋 Next steps:');
-  console.log('   1. Configure a model: nammy model set <name> <provider> <endpoint> <model> <apiKeyEnv>');
-  console.log('   2. Set your API key: export NVIDIA_API_KEY=your-key-here');
-  console.log('   3. Run a task: nammy "create a hello-world.txt file"');
-  console.log('   4. Start chat: nammy chat --stream');
+  console.log('   1. Restart your terminal (if needed)');
+  console.log('   2. Verify: nammy --version');
+  console.log('   3. Configure a model: nammy model set <name> <provider> <endpoint> <model> <apiKeyEnv>');
+  console.log('   4. Set your API key: export NVIDIA_API_KEY=your-key-here');
+  console.log('   5. Run a task: nammy "create a hello-world.txt file"');
+  console.log('   6. Start chat: nammy chat --stream');
   console.log('\n📖 Documentation: https://github.com/namanharshwal/nammy-cli#readme');
   console.log('📄 License: Commercial - See LICENSE file');
   console.log('\n✅ Installation complete!');
 } catch (err) {
   console.error('❌ Post-install failed:', err.message);
-  process.exit(1);
+  // Don't exit with error - this would break npm ci in CI
+  // Just log the error and continue
 }

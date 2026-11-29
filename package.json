@@ -34,12 +34,8 @@
   "scripts": {
     "build": "node scripts/build.js",
     "obfuscate": "node scripts/obfuscate.js",
-    "package": "node scripts/package.js",
-    "release": "node scripts/release.js",
     "test": "node scripts/test.js",
-    "lint": "node scripts/lint.js",
-    "preinstall": "node scripts/preinstall.js",
-    "postinstall": "node scripts/postinstall.js"
+    "lint": "node scripts/lint.js"
   },
   "files": [
     "bin/",
