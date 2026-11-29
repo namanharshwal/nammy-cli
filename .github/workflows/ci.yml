@@ -33,10 +33,10 @@ jobs:
           echo "✅ All syntax checks passed"
 
       - name: Run tests
-        run: npm test
+        run: node scripts/test.js
 
       - name: Run lint
-        run: npm run lint
+        run: node scripts/lint.js
 
   build:
     name: Build
