@@ -29,7 +29,19 @@ async function build() {
     const relPath = file.slice(SRC.length + 1);
     const distPath = join(DIST, relPath);
     const distDir = dirname(distPath);
-    if (distDir && !existsSync(distDir)) mkdirSync(distDir, { recursive: true });
+
+    // Ensure parent directory exists
+    // Handle case-insensitive filesystems (Windows) where dist/LICENSE file
+    // conflicts with dist/license/ directory
+    try {
+      const stat = statSync(distDir);
+      if (stat.isFile()) {
+        rmSync(distDir, { recursive: true });
+        mkdirSync(distDir, { recursive: true });
+      }
+    } catch {
+      mkdirSync(distDir, { recursive: true });
+    }
 
     // Read and process file
     let content = readFileSync(file, 'utf8');
@@ -61,14 +73,14 @@ async function build() {
     if (existsSync(src)) {
       const content = readFileSync(src, 'utf8');
       const dest = join(DIST, file);
-      // If dest exists as a directory, remove it first
+      // Handle case-insensitive conflict: LICENSE file vs license/ directory
       try {
         const destStat = statSync(dest);
         if (destStat.isDirectory()) {
           rmSync(dest, { recursive: true });
         }
       } catch {
-        // File doesn't exist yet, that's fine
+        // File doesn't exist yet
       }
       writeFileSync(dest, content, { mode: 0o644 });
       console.log(`   ✓ ${file}`);
@@ -90,11 +102,8 @@ function collectFiles(dir, files = []) {
   for (const entry of entries) {
     if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      collectFiles(full, files);
-    } else if (entry.isFile() && entry.name.endsWith('.js')) {
-      files.push(full);
-    }
+    if (entry.isDirectory()) collectFiles(full, files);
+    else if (entry.isFile() && entry.name.endsWith('.js')) files.push(full);
   }
   return files;
 }
@@ -103,11 +112,8 @@ function countFiles(dir) {
   let count = 0;
   const entries = readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.isDirectory()) {
-      count += countFiles(join(dir, entry.name));
-    } else {
-      count++;
-    }
+    if (entry.isDirectory()) count += countFiles(join(dir, entry.name));
+    else count++;
   }
   return count;
 }
