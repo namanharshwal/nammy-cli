@@ -1,0 +1,17 @@
+{
+  "name": "nammy-cli",
+  "version": "2.0.0",
+  "description": "nammy-cli — Complete agentic terminal CLI. Reason, act, and iterate with tools. Supports OpenAI-compatible (NVIDIA build, OpenAI), Anthropic, Google Gemini, and any model API. Built-in MCP client, plugin system, git tools, web search, file watching, subagents, parallel tool execution, streaming, rich UI, and cross-platform support (Windows, macOS, Linux; x64, arm64, ia32).",
+  "bin": {
+    "nammy": "./bin/nammy",
+    "nammy-cli": "./bin/nammy"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "os": ["win32", "darwin", "linux"],
+  "cpu": ["x64", "arm64", "ia32"],
+  "keywords": ["cli", "agent", "ai", "llm", "nammy", "agentic", "automation", "mcp", "plugin"],
+  "license": "MIT"
+}

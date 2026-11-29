@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const pkg = require('../package.json');
+
+const [, , ...argv] = process.argv;
+
+function showHelp() {
+  console.log(`
+nammy-cli ${pkg.version} — Complete Agentic Terminal CLI
+
+USAGE
+  nammy [options] [prompt]
+  nammy chat
+  nammy model <list|set|use|remove> [args...]
+  nammy provider <list|add|remove> [args...]
+  nammy config <get|set|unset|profile|export|import> [args...]
+  nammy session <new|list|switch|clear> [args...]
+  nammy memory <set|get|list|clear> [args...]
+  nammy plugin <list|install|uninstall|enable|disable> [args...]
+  nammy mcp <list|add|remove|connect> [args...]
+  nammy git <status|diff|log|branch|commit|push|pull|add|checkout> [args...]
+  nammy pkg <install|uninstall|list|outdated|update> [args...]
+  nammy docker <ps|images|build|run|stop|rm|pull|push> [args...]
+  nammy db <query|list|connect|disconnect> [args...]
+  nammy ssh <connect|exec|list|disconnect> [args...]
+  nammy github <repos|issues|prs|create-issue|create-pr> [args...]
+  nammy lint <file|dir> [args...]
+  nammy test <dir|file> [args...]
+  nammy build <dir|file> [args...]
+  nammy deploy <target> [args...]
+  nammy monitor <target> [args...]
+  nammy server [port]                          Start nammy API server
+  nammy web                                    Open web UI
+  nammy update                                 Check for updates
+  nammy shell-integration                      Install shell integration
+  nammy --version
+  nammy --help
+
+MODEL PROVIDERS
+  openai-compatible  NVIDIA build, OpenAI API, any OpenAI-compatible proxy
+  anthropic          Claude via Anthropic Messages API
+  gemini             Google Gemini via Generative Language API
+
+TOOLS
+  read, write, edit, bash, grep, glob, todowrite,
+  fetch, env, process, git, mkdir, cp, mv, rm, chmod,
+  ls, stat, websearch, filewatch, pkg, docker, db, ssh,
+  github, lint, test, build, deploy, monitor,
+  mcp__*__* (any MCP server tool)
+
+EXAMPLES
+  nammy "create a hello-world.txt file and read it back"
+  nammy chat --stream
+  nammy --model nvidia "explain this codebase"
+  nammy model set nvidia openai-compatible https://integrate.api.nvidia.com/v1 nemotron-3.5-super-vl-120b-a12b NVIDIA_API_KEY
+  nammy model set claude anthropic https://api.anthropic.com/v1 claude-3-5-sonnet-20241022 ANTHROPIC_API_KEY
+  nammy model set gemini gemini https://generativelanguage.googleapis.com/v1beta gemini-1.5-pro GEMINI_API_KEY
+  export NVIDIA_API_KEY=your-key-here
+  nammy pkg install lodash
+  nammy docker ps
+  nammy db query "SELECT * FROM users" --db sqlite:///mydb.sqlite
+  nammy github repos
+  nammy lint src/
+  nammy test
+  nammy build
+  nammy deploy production
+
+API KEYS
+  Set your API key as an environment variable matching the apiKeyEnv name you
+  configured (e.g. NVIDIA_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY). Keys
+  are never stored in config or logged.
+
+CROSS-PLATFORM
+  Windows, macOS, Linux  |  x64, arm64, ia32  |  Node.js 18+
+
+For more info: https://github.com/yourname/nammy-cli
+`);
+}
+
+async function main() {
+  if (argv.includes('--help') || argv.includes('-h') || argv.length === 0) {
+    showHelp();
+    return;
+  }
+
+  if (argv.includes('--version') || argv.includes('-v')) {
+    console.log(pkg.version);
+    return;
+  }
+
+  const cmd = argv[0];
+
+  let modelOverride = null;
+  let providerOverride = null;
+  let stream = false;
+  const rest = [];
+  for (let i = 1; i < argv.length; i++) {
+    if (argv[i] === '--model' && i + 1 < argv.length) {
+      modelOverride = argv[i + 1];
+      i++;
+    } else if (argv[i] === '--provider' && i + 1 < argv.length) {
+      providerOverride = argv[i + 1];
+      i++;
+    } else if (argv[i] === '--stream') {
+      stream = true;
+    } else {
+      rest.push(argv[i]);
+    }
+  }
+
+  const { boot } = await import('../src/index.js');
+  await boot({ cmd, args: rest, modelOverride, providerOverride, stream });
+}
+
+main().catch((err) => {
+  console.error('nammy: fatal error:', err.message);
+  process.exitCode = 1;
+});
