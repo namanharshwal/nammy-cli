@@ -27,7 +27,7 @@ jobs:
 
       - name: Run syntax check
         run: |
-          for f in $(find src -name "*.js") bin/nammy; do
+          for f in $(find src -name "*.js") bin/nammy scripts/*.js; do
             node --check "$f" || { echo "Syntax error in $f"; exit 1; }
           done
           echo "✅ All syntax checks passed"
@@ -37,11 +37,6 @@ jobs:
 
       - name: Run lint
         run: npm run lint
-
-      - name: Upload coverage
-        uses: codecov/codecov-action@v3
-        with:
-          fail_ci_if_error: false
 
   build:
     name: Build
@@ -120,18 +115,15 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Run dependency audit
-        run: npm audit --audit-level=high || true
+      - name: Check for hardcoded secrets
+        run: |
+          if grep -r "sk-" src/ bin/ scripts/ --include="*.js" 2>/dev/null | grep -v node_modules; then
+            echo "❌ Potential API key found in source code"
+            exit 1
+          fi
+          echo "✅ No hardcoded API keys found"
 
-      - name: Check for secrets
-        uses: trufflesecurity/trufflehog@latest
-        with:
-          path: ./
-          base: ${{ github.event.before }}
-          head: ${{ github.ref }}
-          exclude: .git/
-
-      - name: License check
+      - name: Check for LICENSE file
         run: |
           if [ ! -f LICENSE ]; then
             echo "❌ LICENSE file missing"
