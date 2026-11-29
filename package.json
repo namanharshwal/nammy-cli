@@ -1,7 +1,7 @@
 {
   "name": "nammy-cli",
   "version": "2.0.0",
-  "description": "nammy-cli — Complete agentic terminal CLI. Reason, act, and iterate with tools. Supports OpenAI-compatible (NVIDIA build, OpenAI), Anthropic, Google Gemini, and any model API. Built-in MCP client, plugin system, git tools, web search, file watching, subagents, parallel tool execution, streaming, rich UI, and cross-platform support (Windows, macOS, Linux; x64, arm64, ia32).",
+  "description": "nammy-cli — Complete Agentic Terminal CLI for Enterprise. Reason, act, and iterate with 100+ tools. Commercial-grade AI agent CLI with model switching, MCP, plugins, sessions, memory, and cross-platform support.",
   "bin": {
     "nammy": "./bin/nammy",
     "nammy-cli": "./bin/nammy"
@@ -12,6 +12,44 @@
   },
   "os": ["win32", "darwin", "linux"],
   "cpu": ["x64", "arm64", "ia32"],
-  "keywords": ["cli", "agent", "ai", "llm", "nammy", "agentic", "automation", "mcp", "plugin"],
-  "license": "MIT"
+  "keywords": [
+    "cli", "agent", "ai", "llm", "nammy", "agentic", "automation",
+    "enterprise", "commercial", "nvidia", "anthropic", "gemini",
+    "mcp", "plugin", "session", "memory", "cross-platform"
+  ],
+  "license": "Commercial",
+  "author": "Naman Harshwal <naman@nammy-cli.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/namanharshwal/nammy-cli.git"
+  },
+  "homepage": "https://nammy-cli.com",
+  "bugs": {
+    "url": "https://github.com/namanharshwal/nammy-cli/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/namanharshwal"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "obfuscate": "node scripts/obfuscate.js",
+    "package": "node scripts/package.js",
+    "release": "node scripts/release.js",
+    "test": "node scripts/test.js",
+    "lint": "node scripts/lint.js",
+    "preinstall": "node scripts/preinstall.js",
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "dist/",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

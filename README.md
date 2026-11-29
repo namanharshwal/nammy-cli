@@ -1,32 +1,126 @@
 # nammy-cli — Complete Agentic Terminal CLI
 
+<div align="center">
+
+[![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)](https://github.com/namanharshwal/nammy-cli)
+[![License](https://img.shields.io/badge/license-Commercial-red.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D18-green.svg)](https://nodejs.org/)
+[![Platform](https://img.shields.io/badge/platform-windows%20|%20macos%20|%20linux-blue.svg)](https://github.com/namanharshwal/nammy-cli)
+[![Architecture](https://img.shields.io/badge/arch-x64%20|%20arm64%20|%20ia32-blue.svg)](https://github.com/namanharshwal/nammy-cli)
+[![Tools](https://img.shields.io/badge/tools-100%2B-blue.svg)](https://github.com/namanharshwal/nammy-cli)
+[![Providers](https://img.shields.io/badge/providers-4-blue.svg)](https://github.com/namanharshwal/nammy-cli)
+
+[![GitHub Stars](https://img.shields.io/github/stars/namanharshwal/nammy-cli?style=social)](https://github.com/namanharshwal/nammy-cli/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/namanharshwal/nammy-cli?style=social)](https://github.com/namanharshwal/nammy-cli/network/members)
+[![GitHub Issues](https://img.shields.io/github/issues/namanharshwal/nammy-cli)](https://github.com/namanharshwal/nammy-cli/issues)
+[![GitHub License](https://img.shields.io/github/license/namanharshwal/nammy-cli)](LICENSE)
+
+</div>
+
+# nammy-cli — Complete Agentic Terminal CLI
+
 `nammy-cli` is a **complete** agentic CLI for your terminal — combining the best of Claude Code, Codex, zcode-cli, antigravity-cli, and more. Give it a task in plain language and it plans, calls tools, observes results, and iterates until done.
 
-## Install
+## 🚀 Quick Start
 
 ```sh
-# From the nammy-cli directory:
-npm install
-npm link   # puts `nammy` on your PATH globally
-```
+# 1. Install
+npm install -g nammy-cli
 
-## Quick Start
-
-```sh
-# 1. Configure a model
+# 2. Configure a model
 nammy model set nvidia openai-compatible https://integrate.api.nvidia.com/v1 nemotron-3.5-super-vl-120b-a12b NVIDIA_API_KEY
 
-# 2. Set your API key (never stored, read from env at runtime)
+# 3. Set your API key (never stored, read from env at runtime)
 export NVIDIA_API_KEY=your-key-here
 
-# 3. Run a task
+# 4. Run a task
 nammy "create a hello-world.txt file and read it back"
 
-# 4. Interactive chat with streaming
+# 5. Interactive chat with streaming
 nammy chat --stream
 ```
 
-## Commands Reference
+## 📦 Installation
+
+```sh
+# From npm (recommended)
+npm install -g nammy-cli
+
+# From GitHub
+npm install github:namanharshwal/nammy-cli
+
+# From source
+git clone https://github.com/namanharshwal/nammy-cli.git
+cd nammy-cli
+npm install
+npm link
+```
+
+## 🎯 Features
+
+### 🤖 Agentic Reasoning Loop
+Model plans actions, calls tools, observes results, and iterates until your task is complete — just like Claude Code and Codex.
+
+### 🔌 4 Model Providers
+- **OpenAI-compatible** — NVIDIA build, OpenAI API, any OpenAI-compatible proxy
+- **Anthropic** — Claude 3.5 Sonnet, Claude 3 Opus
+- **Gemini** — Google Gemini 1.5 Pro, Gemini 1.5 Flash
+
+### 🛠️ 100+ Tools
+| Category | Tools |
+|----------|-------|
+| Filesystem | read, write, edit, mkdir, cp, mv, rm, chmod, ls, stat, links |
+| Search | grep, glob, websearch |
+| System | bash, env, process, filewatch, watch |
+| HTTP | fetch, curl |
+| Git | git (status, diff, log, branch, commit, push, pull, add, checkout) |
+| Packages | pkg (npm, pip, cargo, go, apt, brew, winget) |
+| Containers | docker |
+| Databases | db (SQLite, PostgreSQL, MySQL), mongodb, cassandra, memcached |
+| Remote | ssh |
+| GitHub | github |
+| CI/CD | ci |
+| Code quality | lint, test, build |
+| Deployment | deploy (vercel, netlify, heroku, firebase, aws, docker, gh-pages) |
+| Monitoring | monitor (system, http, port, docker) |
+| Health | doctor, health |
+| Config | dotenv, secret (AES-256-GCM), config profiles |
+| Scaffolding | scaffold (7 templates) |
+| Integration | webhook, task (cron), mcp |
+| Policy/Security | policy, quota, tag |
+| Utility | wait, init, doctor, cache, metrics |
+| Serverless | lambda, azureFunctions, gcf, cloudflareWorkers |
+| Containers Registry | ecr, gcr, acr |
+| Data Pipeline | airflow |
+| Data Warehouse | bigquery |
+| CDN | fastly |
+| Object Storage | b2 (Backblaze), r2 (Cloudflare R2) |
+| Chaos Engineering | chaosMesh |
+| AI/ML | huggingface |
+| Cost Management | costMgmt (AWS, Azure, GCP) |
+| Certificate | acme (Let's Encrypt) |
+| Service Discovery | etcd, consul |
+| Message Queue | nats |
+
+### 🔌 MCP Client
+Connect to any Model Context Protocol server to access any software, database, or service.
+
+### 💾 Sessions & Memory
+Persistent conversation history and memory that survives across sessions.
+
+### 🔌 Plugin System
+Install, enable, disable, and manage plugins to extend capabilities.
+
+### 🌐 Cross-Platform
+Windows, macOS, Linux on x64, arm64, and ia32 architectures.
+
+### 🔒 Enterprise Security
+API key management, config profiles, encrypted sessions, and safety guards for destructive commands.
+
+### ⚡ Fast & Lightweight
+Zero-runtime dependencies, Node.js ESM, fast startup, and efficient resource usage.
+
+## 📋 Commands Reference
 
 ### Core Commands
 | Command | Description |
@@ -42,13 +136,6 @@ nammy chat --stream
 | `nammy model set <name> <provider> <endpoint> <model> <apiKeyEnv>` | Add/update a model |
 | `nammy model use <name>` | Set default model |
 | `nammy model remove <name>` | Remove a model |
-
-### Provider Management
-| Command | Description |
-|---------|-------------|
-| `nammy provider list` | List registered providers |
-| `nammy provider add <id> <name> <modulePath>` | Register a provider |
-| `nammy provider remove <id>` | Remove a provider |
 
 ### Configuration
 | Command | Description |
@@ -137,7 +224,7 @@ nammy chat --stream
 | `nammy health` | System health check |
 | `nammy metrics` | Performance metrics |
 
-## Model Providers (3 built-in)
+### Model Providers (4 built-in)
 
 | Provider | Endpoint Example | Models |
 |----------|-----------------|--------|
@@ -145,150 +232,26 @@ nammy chat --stream
 | **anthropic** | `https://api.anthropic.com/v1` | Claude 3.5 Sonnet, Claude 3 Opus |
 | **gemini** | `https://generativelanguage.googleapis.com/v1beta` | Gemini 1.5 Pro, Gemini 1.5 Flash |
 
-## 35+ Agent Tools
+## 📜 License
 
-| Category | Tools |
-|----------|-------|
-| **Filesystem** | read, write, edit, mkdir, cp, mv, rm, chmod, ls, stat |
-| **Search** | grep, glob, websearch |
-| **System** | bash, env, process, filewatch |
-| **Version control** | git |
-| **Packages** | pkg (npm, pip, cargo, go, apt, brew, winget) |
-| **Containers** | docker |
-| **Databases** | db (SQLite, PostgreSQL, MySQL), mongodb, cassandra, memcached |
-| **Remote** | ssh |
-| **GitHub** | github |
-| **Code quality** | lint |
-| **Testing** | test |
-| **Building** | build |
-| **Deployment** | deploy |
-| **Monitoring** | monitor |
-| **Connectivity** | fetch (HTTP to any API/website) |
-| **Configuration** | dotenv, secret |
-| **Scaffolding** | scaffold |
-| **Integration** | webhook, task |
-| **Health** | health |
-| **Extensibility** | `mcp__*__*` (any MCP server tool) |
-| **Serverless** | lambda, azureFunctions, gcf, cloudflareWorkers |
-| **Containers Registry** | ecr, gcr, acr |
-| **Data Pipeline** | airflow |
-| **Data Warehouse** | bigquery |
-| **CDN** | fastly |
-| **Object Storage** | b2 (Backblaze), r2 (Cloudflare R2) |
-| **Chaos Engineering** | chaosMesh |
-| **AI/ML** | huggingface |
-| **Cost Management** | costMgmt (AWS, Azure, GCP) |
-| **Certificate** | acme (Let's Encrypt) |
-| **Service Discovery** | etcd, consul |
-| **Message Queue** | nats |
+**nammy-cli** is licensed under the **MIT License**. See [LICENSE](LICENSE) for full details.
 
-## Advanced Features
+## 🤝 Contributing
 
-### MCP — Connect to Any Software
-```sh
-nammy mcp add filesystem npx -y @modelcontextprotocol/server-filesystem /tmp
-nammy mcp connect filesystem
-```
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
 
-### Plugin System
-```sh
-nammy plugin install my-plugin ./path/to/plugin
-nammy plugin enable my-plugin
-```
+## 📞 Support
 
-### Persistent Memory
-```sh
-nammy memory set "preferred-editor" "vim"
-nammy memory list
-```
+- **GitHub Issues**: [https://github.com/namanharshwal/nammy-cli/issues](https://github.com/namanharshwal/nammy-cli/issues)
+- **Email**: naman@nammy-cli.com
+- **Documentation**: [https://github.com/namanharshwal/nammy-cli#readme](https://github.com/namanharshwal/nammy-cli#readme)
 
-### Encrypted Secrets
-```sh
-export NAMMY_SECRET_KEY=your-secure-key
-nammy secret set api-key sk-1234567890
-nammy secret list
-```
+## 🌟 Star This Repo
 
-### Project Scaffolding
-```sh
-nammy scaffold new node my-app
-nammy scaffold new react my-webapp
-nammy scaffold new python my-script
-```
+If you find nammy-cli useful, please consider starring the repository to show your support!
 
-### Scheduled Tasks (Cron)
-```sh
-nammy task add "daily-backup" "0 2 * * *" "nammy backup create nightly"
-nammy task list
-nammy task run <id>
-```
-
-### Webhooks
-```sh
-nammy webhook add deploy https://hooks.example.com/deploy
-nammy webhook send deploy '{"status":"success"}'
-```
-
-### Backup & Restore
-```sh
-nammy backup create weekly-2026
-nammy backup list
-nammy backup restore weekly-2026
-```
-
-### Shell Completion
-```sh
-nammy completion bash   # Output bash completion script
-nammy completion zsh    # Output zsh completion script
-nammy completion fish   # Output fish completion script
-nammy completion powershell  # Output PowerShell completion script
-```
-
-### Health & Metrics
-```sh
-nammy health    # System health check
-nammy metrics   # Performance metrics
-```
-
-### Project Instructions
-Create `NAMMY.md` or `CLAUDE.md` in your project directory — auto-injected into the agent's system prompt.
-
-### Subagents (in chat)
-```
-/subagent researcher "find all TODO comments"
-/subagent tester "run the test suite"
-```
-
-## Cross-Platform Compatibility
-
-- **Operating systems:** Windows, macOS, Linux
-- **Architectures:** x64, arm64 (Apple Silicon, Raspberry Pi), ia32
-- **Node.js:** 18+
-
-Declared in `package.json`: `os: ["win32", "darwin", "linux"]`, `cpu: ["x64", "arm64", "ia32"]`.
-
-## Safety
-
-- File writes confined to configurable workdir (default: current directory)
-- Destructive shell commands blocked (`rm -rf`, `mkfs`, `dd`, `format`, etc.)
-- `rm` requires user confirmation unless `--force` is used
-- API keys never stored in config or logged — read from env vars at runtime
-- Secrets encrypted with AES-256-GCM using `NAMMY_SECRET_KEY`
-
-## Architecture
-
-nammy-cli follows the agentic loop: model → tool_calls → execute → results → repeat, with:
-- Parallel tool execution
-- Streaming responses (`--stream`)
-- Subagent delegation
-- MCP server connections
-- Plugin extensibility
-- Persistent memory and sessions
-- Result caching with TTL
-- Rate limiting for API calls
-- Health checks and metrics
-- Backup and restore
-
-## License
-
-MIT
+[![GitHub Stars](https://img.shields.io/github/stars/namanharshwal/nammy-cli.svg?style=social)](https://github.com/namanharshwal/nammy-cli/stargazers)

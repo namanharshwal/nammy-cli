@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>nammy-cli - Agentic Terminal CLI for Enterprise</title>
+    <meta name="description" content="nammy-cli - Complete agentic terminal CLI with 100+ tools. NVIDIA, OpenAI, Anthropic, Gemini support. Cross-platform, commercial-grade.">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; line-height: 1.6; color: #333; }
+        .hero { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 4rem 2rem; text-align: center; }
+        .hero h1 { font-size: 3rem; margin-bottom: 1rem; }
+        .hero h2 { font-size: 1.5rem; font-weight: 300; margin-bottom: 2rem; opacity: 0.9; }
+        .hero p { font-size: 1.2rem; margin-bottom: 2rem; opacity: 0.9; }
+        .btn { display: inline-block; padding: 1rem 2rem; font-size: 1.1rem; font-weight: 600; color: white; background: #ff6b6b; border: none; border-radius: 6px; cursor: pointer; text-decoration: none; transition: transform 0.2s; }
+        .btn:hover { transform: translateY(-2px); background: #ff5252; }
+        .features { padding: 4rem 2rem; max-width: 1200px; margin: 0 auto; }
+        .features h2 { text-align: center; margin-bottom: 3rem; font-size: 2.5rem; color: #333; }
+        .feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
+        .feature-card { background: #f8f9fa; padding: 2rem; border-radius: 8px; border: 1px solid #e9ecef; }
+        .feature-card h3 { color: #667eea; margin-bottom: 1rem; font-size: 1.3rem; }
+        .feature-card p { color: #666; font-size: 0.95rem; line-height: 1.6; }
+        .feature-icon { font-size: 2rem; margin-bottom: 1rem; }
+        .cta-section { background: #f8f9fa; padding: 4rem 2rem; text-align: center; }
+        .cta-section h2 { font-size: 2.5rem; color: #333; margin-bottom: 1rem; }
+        .cta-section p { font-size: 1.2rem; color: #666; margin-bottom: 2rem; }
+        .cta-btn { display: inline-block; padding: 1.2rem 2.5rem; font-size: 1.1rem; font-weight: 600; color: white; background: #28a745; border: none; border-radius: 6px; cursor: pointer; text-decoration: none; }
+        .cta-btn:hover { background: #218838; }
+        .tech-stack { padding: 3rem 2rem; background: #fff; border-top: 1px solid #e9ecef; border-bottom: 1px solid #e9ecef; }
+        .tech-stack h2 { text-align: center; margin-bottom: 2rem; color: #333; }
+        .tech-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; text-align: center; }
+        .tech-item { padding: 1rem; background: #f8f9fa; border-radius: 6px; font-size: 0.9rem; font-weight: 600; color: #667eea; }
+        .footer { padding: 3rem 2rem; background: #333; color: #fff; text-align: center; }
+        .footer a { color: #667eea; text-decoration: none; }
+        .footer a:hover { text-decoration: underline; }
+        .badge { display: inline-block; padding: 0.25rem 0.75rem; border-radius: 20px; font-size: 0.85rem; font-weight: 600; margin-right: 0.5rem; margin-bottom: 0.5rem; }
+        .badge-green { background: #28a745; color: white; }
+        .badge-blue { background: #007bff; color: white; }
+        .badge-purple { background: #6f42c1; color: white; }
+        .badge-orange { background: #fd7e14; color: white; }
+        .pricing { padding: 4rem 2rem; max-width: 1200px; margin: 0 auto; text-align: center; }
+        .pricing h2 { font-size: 2.5rem; margin-bottom: 3rem; color: #333; }
+        .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; }
+        .pricing-card { background: #f8f9fa; border: 2px solid #e9ecef; border-radius: 8px; padding: 2rem; text-align: center; }
+        .pricing-card.featured { border-color: #667eea; background: #f0f4ff; transform: scale(1.05); }
+        .pricing-card h3 { font-size: 1.5rem; margin-bottom: 1rem; color: #333; }
+        .pricing-card .price { font-size: 2.5rem; font-weight: 700; color: #667eea; margin-bottom: 1rem; }
+        .pricing-card .price span { font-size: 1rem; font-weight: 400; color: #666; }
+        .pricing-card ul { list-style: none; margin: 2rem 0; text-align: left; }
+        .pricing-card ul li { margin-bottom: 0.75rem; color: #666; }
+        .pricing-card ul li:before { content: '✓'; color: #28a745; margin-right: 0.5rem; font-weight: bold; }
+        .pricing-card button { width: 100%; padding: 1rem; font-size: 1rem; font-weight: 600; color: white; background: #667eea; border: none; border-radius: 6px; cursor: pointer; }
+        .pricing-card.featured button { background: #ff6b6b; }
+        .pricing-card button:hover { opacity: 0.9; }
+        .feature-badge { display: inline-block; padding: 0.25rem 0.5rem; background: #e9ecef; border-radius: 4px; font-size: 0.8rem; margin-bottom: 0.5rem; }
+    </style>
+</head>
+<body>
+    <section class="hero">
+        <div class="badges">
+            <span class="badge badge-green">Commercial License</span>
+            <span class="badge badge-blue">Cross-Platform</span>
+            <span class="badge badge-purple">Agentic CLI</span>
+            <span class="badge badge-orange">100+ Tools</span>
+        </div>
+        <h1>nammy-cli</h1>
+        <h2>Complete Agentic Terminal CLI for Enterprise</h2>
+        <p>Reason, act, and iterate with 100+ tools. Supports NVIDIA build, OpenAI, Anthropic Claude, Google Gemini, and any OpenAI-compatible model. Cross-platform on Windows, macOS, and Linux.</p>
+        <a href="#install" class="btn">Get Started Free</a>
+        <a href="https://github.com/namanharshwal/nammy-cli" class="btn" style="background: transparent; border: 2px solid white;">GitHub Repo</a>
+    </section>
+
+    <section class="features">
+        <h2>Everything You Need in One CLI</h2>
+        <div class="feature-grid">
+            <div class="feature-card">
+                <div class="feature-icon">🤖</div>
+                <h3>Agentic Reasoning Loop</h3>
+                <p>Model plans actions, calls tools, observes results, and iterates until your task is complete — just like Claude Code and Codex.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔌</div>
+                <h3>4 Model Providers</h3>
+                <p>OpenAI-compatible (NVIDIA build), Anthropic Claude, Google Gemini, and any OpenAI-compatible endpoint. Switch models anytime.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🛠️</div>
+                <h3>100+ Tools</h3>
+                <p>Filesystem, bash, grep, glob, fetch, env, process, git, pkg, docker, db, ssh, github, lint, test, build, deploy, monitor, and more.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔌</div>
+                <h3>MCP Client</h3>
+                <p>Connect to any Model Context Protocol server to access any software, database, or service.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">💾</div>
+                <h3>Sessions & Memory</h3>
+                <p>Persistent conversation history and memory that survives across sessions.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔌</div>
+                <h3>Plugin System</h3>
+                <p>Install, enable, disable, and manage plugins to extend capabilities.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🌐</div>
+                <h3>Cross-Platform</h3>
+                <p>Windows, macOS, Linux on x64, arm64, and ia32 architectures.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">🔒</div>
+                <h3>Enterprise Security</h3>
+                <p>API key management, config profiles, encrypted sessions, and safety guards for destructive commands.</p>
+            </div>
+            <div class="feature-card">
+                <div class="feature-icon">⚡</div>
+                <h3>Fast & Lightweight</h3>
+                <p>Zero-runtime dependencies, Node.js ESM, fast startup, and efficient resource usage.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="pricing">
+        <h2>Simple, Transparent Pricing</h2>
+        <div class="pricing-grid">
+            <div class="pricing-card">
+                <h3>Starter</h3>
+                <div class="price">$0<span>/mo</span></div>
+                <ul>
+                    <li>1 model provider</li>
+                    <li>10 tools</li>
+                    <li>5 sessions</li>
+                    <li>Community support</li>
+                    <li>Community updates</li>
+                </ul>
+                <button>Get Started</button>
+            </div>
+            <div class="pricing-card featured">
+                <h3>Professional</h3>
+                <div class="price">$29<span>/mo</span></div>
+                <ul>
+                    <li>All 4 model providers</li>
+                    <li>All 100+ tools</li>
+                    <li>Unlimited sessions</li>
+                    <li>Priority support</li>
+                    <li>Priority updates</li>
+                    <li>Commercial use license</li>
+                </ul>
+                <button>Get Started</button>
+            </div>
+            <div class="pricing-card">
+                <h3>Enterprise</h3>
+                <div class="price">$99<span>/mo</span></div>
+                <ul>
+                    <li>All models & tools</li>
+                    <li>Unlimited sessions</li>
+                    <li>Custom models</li>
+                    <li>Dedicated support</li>
+                    <li>Custom integrations</li>
+                    <li>Enterprise license</li>
+                    <li>SLA guaranteed</li>
+                </ul>
+                <button>Contact Sales</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="tech-stack">
+        <h2>Built with Modern Technology</h2>
+        <div class="tech-grid">
+            <div class="tech-icon">Node.js 18+</div>
+            <div class="tech-icon">ESM Modules</div>
+            <div class="tech-icon">OpenAI API</div>
+            <div class="tech-icon">Anthropic Claude</div>
+            <div class="tech-icon">Google Gemini</div>
+            <div class="tech-icon">MCP Protocol</div>
+            <div class="tech-icon">Docker</td>
+            <div class="tech-icon">Kubernetes</div>
+            <div class="tech-icon">Terraform</td>
+            <div class="tech-icon">Ansible</td>
+            <div class="tech-icon">GitHub Actions</td>
+            <div class="tech-icon">MIT License</td>
+        </div>
+    </section>
+
+    <section class="cta-section">
+        <h2>Ready to Supercharge Your Terminal?</h2>
+        <p>Join hundreds of developers using nammy-cli to automate their workflow.</p>
+        <a href="#install" class="cta-btn">Get Started Free</a>
+    </section>
+
+    <section class="footer">
+        <p>© 2026 Naman Harshwal. All rights reserved.</p>
+        <p><a href="https://github.com/namanharshwal/nammy-cli">GitHub</a> | <a href="#">Documentation</a> | <a href="#">Support</a> | <a href="#">Terms</a> | <a href="#">Privacy</a></p>
+    </section>
+</body>
+</html>
