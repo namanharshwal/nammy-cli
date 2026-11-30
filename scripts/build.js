@@ -18,7 +18,8 @@ console.log('=' .repeat(50));
 
 async function build() {
   console.log('\n📦 Creating dist directory...');
-  if (!existsSync(DIST)) mkdirSync(DIST, { recursive: true });
+  if (existsSync(DIST)) rmSync(DIST, { recursive: true });
+  mkdirSync(DIST, { recursive: true });
 
   console.log('📋 Collecting source files...');
   const files = collectFiles(SRC);
@@ -31,17 +32,7 @@ async function build() {
     const distDir = dirname(distPath);
 
     // Ensure parent directory exists
-    // Handle case-insensitive filesystems (Windows) where dist/LICENSE file
-    // conflicts with dist/license/ directory
-    try {
-      const stat = statSync(distDir);
-      if (stat.isFile()) {
-        rmSync(distDir, { recursive: true });
-        mkdirSync(distDir, { recursive: true });
-      }
-    } catch {
-      mkdirSync(distDir, { recursive: true });
-    }
+    if (!existsSync(distDir)) mkdirSync(distDir, { recursive: true });
 
     // Read and process file
     let content = readFileSync(file, 'utf8');
@@ -73,7 +64,7 @@ async function build() {
     if (existsSync(src)) {
       const content = readFileSync(src, 'utf8');
       const dest = join(DIST, file);
-      // Handle case-insensitive conflict: LICENSE file vs license/ directory
+      // Handle case-insensitive conflicts (Windows)
       try {
         const destStat = statSync(dest);
         if (destStat.isDirectory()) {
