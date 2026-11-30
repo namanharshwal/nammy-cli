@@ -9,8 +9,11 @@ on:
     types: [published]
 
 jobs:
+  # Full verification across every OS + CPU architecture GitHub offers:
+  # Linux x64 (Ubuntu 22.04/24.04), Linux ARM64 (Jetson/Pi-class), macOS arm64
+  # (Apple Silicon), macOS x64 (Intel), Windows x64, Windows ARM64
   test:
-    name: Test & Lint (${{ matrix.os }})
+    name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -18,7 +21,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-22.04-arm
+          - ubuntu-24.04-arm
+          - macos-latest
+          - macos-13
+          - windows-latest
+          - windows-11-arm
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -48,19 +59,52 @@ jobs:
       - name: Install CLI globally (npm link)
         run: npm link
 
-      - name: Verify CLI executes on this OS
+      - name: Verify CLI executes on this OS/arch
         run: |
           echo "OS: $(uname -s) | Arch: $(uname -m)"
+          node -e "console.log('Node ' + process.version + ' on ' + process.platform + '/' + process.arch)"
           nammy --version
           nammy --help > /dev/null
-          echo "✅ nammy CLI executes correctly on $(uname -s)"
+          echo "✅ nammy CLI executes correctly on $(uname -s)/$(uname -m)"
 
       - name: Cross-platform tool verification
         run: node scripts/platform-test.js
 
+  # Node.js version compatibility: 20 (maintenance), 22 (LTS), 24 (current)
+  node-compat:
+    name: Node ${{ matrix.node }} compat
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: node scripts/test.js
+
+      - name: Cross-platform tool verification
+        run: node scripts/platform-test.js
+
+      - name: Verify CLI on Node ${{ matrix.node }}
+        run: |
+          npm link
+          nammy --version
+          echo "✅ nammy-cli fully working on Node.js ${{ matrix.node }}"
+
   build:
     name: Build
-    needs: test
+    needs: [test, node-compat]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -154,11 +198,12 @@ jobs:
   quality-gate:
     name: Quality Gate
     runs-on: ubuntu-latest
-    needs: [test, build, security-scan]
+    needs: [test, node-compat, build, security-scan]
     steps:
       - name: Check quality gate
         run: |
-          echo "✅ All quality checks passed on all operating systems"
+          echo "✅ All OS/arch matrix jobs passed (Linux x64+arm64, macOS x64+arm64, Windows x64+arm64)"
+          echo "✅ Node.js 20/22/24 compatibility passed"
           echo "✅ Build successful"
           echo "✅ Security scan passed"
           echo "🚀 Ready for release"

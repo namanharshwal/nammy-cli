@@ -61,6 +61,15 @@ async function main() {
   console.log(`  Workspace: ${WORK}`);
   console.log('');
 
+  // ---------- Group 0: Device compatibility ----------
+  console.log('🖥️  Device Compatibility');
+  test('platform/arch is supported by package.json', async () => {
+    const { readFileSync } = await import('node:fs');
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
+    assert(pkg.os.includes(platform()), `os list missing '${platform()}'`);
+    assert(pkg.cpu.includes(arch()), `cpu list missing '${arch()}'`);
+  });
+
   // ---------- Group 1: Filesystem tools ----------
   console.log('📁 Filesystem Tools');
   await testAsync('mkdir creates a directory', async () => {

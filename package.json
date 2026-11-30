@@ -11,7 +11,7 @@
     "node": ">=18"
   },
   "os": ["win32", "darwin", "linux"],
-  "cpu": ["x64", "arm64", "ia32"],
+  "cpu": ["x64", "arm64", "ia32", "arm", "riscv64", "ppc64", "s390x", "loong64"],
   "keywords": [
     "cli", "agent", "ai", "llm", "nammy", "agentic", "automation",
     "enterprise", "commercial", "nvidia", "anthropic", "gemini",
