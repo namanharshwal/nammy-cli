@@ -1,257 +1,289 @@
-# nammy-cli — Complete Agentic Terminal CLI
-
 <div align="center">
 
-[![Version](https://img.shields.io/badge/version-2.0.0-blue.svg)](https://github.com/namanharshwal/nammy-cli)
-[![License](https://img.shields.io/badge/license-Commercial-red.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D18-green.svg)](https://nodejs.org/)
-[![Platform](https://img.shields.io/badge/platform-windows%20|%20macos%20|%20linux-blue.svg)](https://github.com/namanharshwal/nammy-cli)
-[![Architecture](https://img.shields.io/badge/arch-x64%20|%20arm64%20|%20ia32-blue.svg)](https://github.com/namanharshwal/nammy-cli)
-[![Tools](https://img.shields.io/badge/tools-100%2B-blue.svg)](https://github.com/namanharshwal/nammy-cli)
-[![Providers](https://img.shields.io/badge/providers-4-blue.svg)](https://github.com/namanharshwal/nammy-cli)
+# ⚡ nammy-cli
 
-[![GitHub Stars](https://img.shields.io/github/stars/namanharshwal/nammy-cli?style=social)](https://github.com/namanharshwal/nammy-cli/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/namanharshwal/nammy-cli?style=social)](https://github.com/namanharshwal/nammy-cli/network/members)
-[![GitHub Issues](https://img.shields.io/github/issues/namanharshwal/nammy-cli)](https://github.com/namanharshwal/nammy-cli/issues)
-[![GitHub License](https://img.shields.io/github/license/namanharshwal/nammy-cli)](LICENSE)
+**The agentic CLI that works while you think.**
+
+Give it a task in plain language — it plans, executes, verifies, and delivers.
+On your machine. With your models. Across every OS and chip you own.
+
+[![CI](https://github.com/namanharshwal/nammy-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/namanharshwal/nammy-cli/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-2.0.0-6C63FF.svg)](https://github.com/namanharshwal/nammy-cli)
+[![License](https://img.shields.io/badge/license-Commercial-red.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/node-18%2B-339933.svg)](https://nodejs.org/)
+[![Platforms](https://img.shields.io/badge/Win%20%7C%20macOS%20%7C%20Linux%20%7C%20ARM64-blue.svg)](#-verified-platforms)
+
+[Get Started](#-install) · [Connect a Model](#-connect-a-model) · [Use Cases](#-use-cases) · [Commands](#-command-reference)
 
 </div>
 
-# nammy-cli — Complete Agentic Terminal CLI
+---
 
-`nammy-cli` is a **complete** agentic CLI for your terminal — combining the best of Claude Code, Codex, zcode-cli, antigravity-cli, and more. Give it a task in plain language and it plans, calls tools, observes results, and iterates until done.
+## What is nammy-cli?
 
-## 🚀 Quick Start
+nammy-cli is an **agentic terminal assistant**. You describe an outcome — it figures
+out the steps, uses 100+ built-in capabilities (files, shell, search, git, docker,
+databases, cloud CLIs), checks its own work, and iterates until the job is done.
 
-```sh
-# 1. Install
-npm install -g nammy-cli
+```text
+$ nammy "audit this project for hardcoded secrets and fix them"
 
-# 2. Configure a model
-nammy model set nvidia openai-compatible https://integrate.api.nvidia.com/v1 nemotron-3.5-super-vl-120b-a12b NVIDIA_API_KEY
+  ● Planning… 3 steps identified
+  ● Scanning source files… 2 findings
+  ● Applying fix to src/config.js
+  ● Verifying with tests… passing
 
-# 3. Set your API key (never stored, read from env at runtime)
-export NVIDIA_API_KEY=your-key-here
-
-# 4. Run a task
-nammy "create a hello-world.txt file and read it back"
-
-# 5. Interactive chat with streaming
-nammy chat --stream
+  ✔ Done — 2 fixes applied. Nothing left in plain text.
 ```
 
-## 📦 Installation
+No pipelines to configure. No plugins to hunt for. It just works.
 
-```sh
-# From npm (recommended)
-npm install -g nammy-cli
+---
 
-# From GitHub
-npm install github:namanharshwal/nammy-cli
+## ✨ Why nammy-cli
 
-# From source
+| | |
+|---|---|
+| 🧠 **Truly agentic** | Plans → acts → observes → iterates until done |
+| 🔌 **Any model, one command** | NVIDIA, OpenAI, Claude, Gemini, Groq, OpenRouter, Ollama — switch anytime |
+| 🧰 **100+ capabilities built in** | Files, shell, git, docker, databases, cloud CLIs, CI/CD, monitoring |
+| 🆓 **Free to run** | Pair it with free API tiers — or go 100% offline with Ollama |
+| 🖥️ **Runs everywhere** | Windows, macOS, Linux · x64 & ARM64 · laptops, Jetson, Raspberry Pi |
+| 🔒 **Keys stay yours** | API keys live in environment variables — never stored, never logged |
+
+---
+
+## 📦 Install
+
+**Requires [Node.js](https://nodejs.org/) 18 or newer.**
+
+```bash
+# From source (recommended)
 git clone https://github.com/namanharshwal/nammy-cli.git
 cd nammy-cli
 npm install
 npm link
 ```
 
-## 🎯 Features
+Verify:
 
-### 🤖 Agentic Reasoning Loop
-Model plans actions, calls tools, observes results, and iterates until your task is complete — just like Claude Code and Codex.
+```bash
+nammy --version
+nammy --help
+```
 
-### 🔌 4 Model Providers
-- **OpenAI-compatible** — NVIDIA build, OpenAI API, any OpenAI-compatible proxy
-- **Anthropic** — Claude 3.5 Sonnet, Claude 3 Opus
-- **Gemini** — Google Gemini 1.5 Pro, Gemini 1.5 Flash
+---
 
-### 🛠️ 100+ Tools
-| Category | Tools |
-|----------|-------|
-| Filesystem | read, write, edit, mkdir, cp, mv, rm, chmod, ls, stat, links |
-| Search | grep, glob, websearch |
-| System | bash, env, process, filewatch, watch |
-| HTTP | fetch, curl |
-| Git | git (status, diff, log, branch, commit, push, pull, add, checkout) |
-| Packages | pkg (npm, pip, cargo, go, apt, brew, winget) |
-| Containers | docker |
-| Databases | db (SQLite, PostgreSQL, MySQL), mongodb, cassandra, memcached |
-| Remote | ssh |
-| GitHub | github |
-| CI/CD | ci |
-| Code quality | lint, test, build |
-| Deployment | deploy (vercel, netlify, heroku, firebase, aws, docker, gh-pages) |
-| Monitoring | monitor (system, http, port, docker) |
-| Health | doctor, health |
-| Config | dotenv, secret (AES-256-GCM), config profiles |
-| Scaffolding | scaffold (7 templates) |
-| Integration | webhook, task (cron), mcp |
-| Policy/Security | policy, quota, tag |
-| Utility | wait, init, doctor, cache, metrics |
-| Serverless | lambda, azureFunctions, gcf, cloudflareWorkers |
-| Containers Registry | ecr, gcr, acr |
-| Data Pipeline | airflow |
-| Data Warehouse | bigquery |
-| CDN | fastly |
-| Object Storage | b2 (Backblaze), r2 (Cloudflare R2) |
-| Chaos Engineering | chaosMesh |
-| AI/ML | huggingface |
-| Cost Management | costMgmt (AWS, Azure, GCP) |
-| Certificate | acme (Let's Encrypt) |
-| Service Discovery | etcd, consul |
-| Message Queue | nats |
+## 🚀 60-Second Start
 
-### 🔌 MCP Client
-Connect to any Model Context Protocol server to access any software, database, or service.
+```bash
+# 1. Connect a model (free NVIDIA endpoint shown)
+nammy model set nvidia openai-compatible \
+  https://integrate.api.nvidia.com/v1 \
+  nemotron-3.5-super-vl-120b-a12b \
+  NVIDIA_API_KEY
 
-### 💾 Sessions & Memory
-Persistent conversation history and memory that survives across sessions.
+# 2. Set your key (Windows: setx NVIDIA_API_KEY "your-key")
+export NVIDIA_API_KEY="your-key-here"
 
-### 🔌 Plugin System
-Install, enable, disable, and manage plugins to extend capabilities.
+# 3. Give it a task
+nammy "create a hello-world.txt file and read it back"
+```
 
-### 🌐 Cross-Platform
-Windows, macOS, Linux on x64, arm64, and ia32 architectures.
+Prefer a conversation? Start the interactive session:
 
-### 🔒 Enterprise Security
-API key management, config profiles, encrypted sessions, and safety guards for destructive commands.
+```bash
+nammy chat --stream
+```
 
-### ⚡ Fast & Lightweight
-Zero-runtime dependencies, Node.js ESM, fast startup, and efficient resource usage.
+---
 
-## 📋 Commands Reference
+## 🤖 Connect a Model
 
-### Core Commands
-| Command | Description |
-|---------|-------------|
-| `nammy "prompt"` | Single-shot agentic task |
-| `nammy chat [--stream]` | Interactive REPL session |
-| `nammy --version` / `nammy --help` | Version / usage |
+nammy-cli speaks **three dialects** — so it works with virtually every provider:
 
-### Model Management
-| Command | Description |
-|---------|-------------|
-| `nammy model list` | List configured models |
-| `nammy model set <name> <provider> <endpoint> <model> <apiKeyEnv>` | Add/update a model |
-| `nammy model use <name>` | Set default model |
-| `nammy model remove <name>` | Remove a model |
+| Dialect | Providers |
+|---|---|
+| `openai-compatible` | NVIDIA NIM, OpenAI, Groq, OpenRouter, Ollama, LM Studio, Mistral, DeepSeek, Together, Cerebras, xAI — any `/v1/chat/completions` endpoint |
+| `anthropic` | Claude 3.5 Sonnet, Opus |
+| `gemini` | Google Gemini (1.5 Pro / Flash) |
 
-### Configuration
-| Command | Description |
-|---------|-------------|
-| `nammy config get [key]` | Show config (or a single key) |
-| `nammy config set <key> <value>` | Set a config key |
-| `nammy config unset <key>` | Remove a config key |
-| `nammy config profile <list\|save\|load\|delete>` | Config profiles |
-| `nammy config export` | Backup config to export.json |
-| `nammy config import` | Restore config from export.json |
+**Pattern for every provider:**
 
-### Session & Memory
-| Command | Description |
-|---------|-------------|
-| `nammy session <new\|list\|switch\|clear>` | Session management |
-| `nammy memory <list\|get\|set\|clear>` | Persistent memory across sessions |
+```bash
+nammy model set <name> <dialect> <endpoint> <model-id> <API_KEY_ENV_NAME>
+nammy model use <name>
+```
 
-### Plugin & MCP
-| Command | Description |
-|---------|-------------|
-| `nammy plugin <list\|install\|uninstall\|enable\|disable>` | Plugin system |
-| `nammy mcp <list\|add\|remove\|connect>` | MCP server connections |
+### 🆓 Free endpoints
 
-### Version Control
-| Command | Description |
-|---------|-------------|
-| `nammy git <status\|diff\|log\|branch\|commit\|push\|pull\|add\|checkout>` | Git integration |
+| Provider | Endpoint | Key env | Get a key |
+|---|---|---|---|
+| **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | `NVIDIA_API_KEY` | [build.nvidia.com](https://build.nvidia.com) — free credits |
+| **Groq** | `https://api.groq.com/openai/v1` | `GROQ_API_KEY` | [console.groq.com](https://console.groq.com) — free tier |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` | [openrouter.ai](https://openrouter.ai) — models tagged `:free` |
+| **Google AI Studio** | `https://generativelanguage.googleapis.com/v1beta` | `GEMINI_API_KEY` | [aistudio.google.com](https://aistudio.google.com) — free tier |
+| **Ollama** 🏠 | `http://localhost:11434/v1` | `OLLAMA_API_KEY` *(set any value)* | [ollama.com](https://ollama.com) — 100% local, offline |
+| **LM Studio** 🏠 | `http://localhost:1234/v1` | `LMSTUDIO_API_KEY` *(set any value)* | [lmstudio.ai](https://lmstudio.ai) — 100% local, offline |
 
-### Packages
-| Command | Description |
-|---------|-------------|
-| `nammy pkg <install\|uninstall\|list\|outdated\|update> [pkg] [mgr]` | Package management |
+> 🏠 **Fully offline:** Ollama and LM Studio run models on your own machine —
+> ideal for Jetson, Raspberry Pi, and air-gapped environments. Local servers
+> don't issue keys, so set the env var to any placeholder value.
 
-### Docker
-| Command | Description |
-|---------|-------------|
-| `nammy docker <ps\|images\|build\|run\|stop\|rm\|pull\|push\|logs\|exec> [target] [args]` | Docker management |
+```bash
+# Free — NVIDIA
+nammy model set nvidia openai-compatible https://integrate.api.nvidia.com/v1 nemotron-3.5-super-vl-120b-a12b NVIDIA_API_KEY
 
-### Database
-| Command | Description |
-|---------|-------------|
-| `nammy db <query\|list\|connect\|disconnect> [--query sql] [--connect str]` | Database management |
+# Free — Groq (blazing fast)
+nammy model set groq openai-compatible https://api.groq.com/openai/v1 llama-3.3-70b-versatile GROQ_API_KEY
 
-### SSH
-| Command | Description |
-|---------|-------------|
-| `nammy ssh <connect\|exec\|list\|disconnect> [--host h] [--user u] [--port p] [--command c]` | SSH remote access |
+# Free — OpenRouter (pick any model tagged ":free")
+nammy model set openrouter openai-compatible https://openrouter.ai/api/v1 meta-llama/llama-3.3-70b-instruct:free OPENROUTER_API_KEY
 
-### GitHub
-| Command | Description |
-|---------|-------------|
-| `nammy github <repos\|issues\|prs\|create-issue\|create-pr> [--owner o] [--repo r] [--title t] [--body b] [--state s] [--limit n]` | GitHub API |
+# Free — Google AI Studio
+nammy model set gemini gemini https://generativelanguage.googleapis.com/v1beta gemini-1.5-flash GEMINI_API_KEY
 
-### Code Quality
-| Command | Description |
-|---------|-------------|
-| `nammy lint [target] [--fix]` | Code linting |
-| `nammy test [target] [--watch]` | Test runner |
-| `nammy build [target] [--prod]` | Project building |
+# Free & offline — Ollama
+nammy model set ollama openai-compatible http://localhost:11434/v1 llama3.2 OLLAMA_API_KEY
+```
 
-### Deployment
-| Command | Description |
-|---------|-------------|
-| `nammy deploy <target> [args]` | Deploy (vercel, netlify, heroku, firebase, aws, docker, gh-pages) |
+### 💳 Paid endpoints
 
-### Monitoring
-| Command | Description |
-|---------|-------------|
-| `nammy monitor <target> [--url u] [--port p] [--interval n] [--count c]` | Monitor system/http/port/docker |
+| Provider | Endpoint | Dialect | Key env |
+|---|---|---|---|
+| **OpenAI** | `https://api.openai.com/v1` | `openai-compatible` | `OPENAI_API_KEY` |
+| **Anthropic Claude** | `https://api.anthropic.com/v1` | `anthropic` | `ANTHROPIC_API_KEY` |
+| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta` | `gemini` | `GEMINI_API_KEY` |
+| **Mistral** | `https://api.mistral.ai/v1` | `openai-compatible` | `MISTRAL_API_KEY` |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `openai-compatible` | `DEEPSEEK_API_KEY` |
+| **Together AI** | `https://api.together.xyz/v1` | `openai-compatible` | `TOGETHER_API_KEY` |
+| **xAI (Grok)** | `https://api.x.ai/v1` | `openai-compatible` | `XAI_API_KEY` |
 
-### Server & Utilities
-| Command | Description |
-|---------|-------------|
-| `nammy server [port]` | Start API server |
-| `nammy web` | Web UI info |
-| `nammy update` | Check for updates |
-| `nammy shell-integration` | Shell integration info |
-| `nammy completion <bash\|zsh\|fish\|powershell>` | Shell completion script |
-| `nammy dotenv <read\|set <k> <v> [file]>` | .env file management |
-| `nammy secret <set\|get\|list\|remove> <key>` | Encrypted secret management |
-| `nammy scaffold <list\|new <template> <name>>` | Project scaffolding |
-| `nammy webhook <add\|remove\|list\|send>` | Webhook management |
-| `nammy task <add\|remove\|list\|enable\|disable\|run>` | Scheduled tasks |
-| `nammy backup <list\|create\|restore\|remove>` | Backup and restore |
-| `nammy cache <stats\|clear>` | Result cache management |
-| `nammy health` | System health check |
-| `nammy metrics` | Performance metrics |
+```bash
+# Claude
+nammy model set claude anthropic https://api.anthropic.com/v1 claude-3-5-sonnet-20241022 ANTHROPIC_API_KEY
 
-### Model Providers (4 built-in)
+# OpenAI
+nammy model set openai openai-compatible https://api.openai.com/v1 gpt-4o OPENAI_API_KEY
+```
 
-| Provider | Endpoint Example | Models |
-|----------|-----------------|--------|
-| **openai-compatible** | `https://integrate.api.nvidia.com/v1` | NVIDIA build, OpenAI, any proxy |
-| **anthropic** | `https://api.anthropic.com/v1` | Claude 3.5 Sonnet, Claude 3 Opus |
-| **gemini** | `https://generativelanguage.googleapis.com/v1beta` | Gemini 1.5 Pro, Gemini 1.5 Flash |
+> 💡 Model names change often — copy the exact model ID from your provider's catalog.
+> Manage everything with `nammy model list`, `nammy model use <name>`, `nammy model remove <name>`,
+> and override per-run with `nammy --model <name> "task"`.
 
-## 📜 License
+---
 
-**nammy-cli** is licensed under the **MIT License**. See [LICENSE](LICENSE) for full details.
+## 🎯 Use Cases
 
-## 🤝 Contributing
+**💻 Write & refactor code**
+```bash
+nammy "add input validation to src/api/users.js and update the tests"
+nammy "convert this project's callbacks to async/await"
+```
 
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+**🐳 DevOps & infrastructure**
+```bash
+nammy docker ps
+nammy "write a docker-compose.yml for postgres, redis and my app, then verify it"
+nammy deploy docker
+nammy monitor system
+```
 
-## 📞 Support
+**🌿 Git workflows**
+```bash
+nammy git status
+nammy git commit "feat: add streaming chat"
+nammy github create-issue --owner me --repo my-repo --title "Bug report"
+```
 
-- **GitHub Issues**: [https://github.com/namanharshwal/nammy-cli/issues](https://github.com/namanharshwal/nammy-cli/issues)
-- **Email**: naman@nammy-cli.com
-- **Documentation**: [https://github.com/namanharshwal/nammy-cli#readme](https://github.com/namanharshwal/nammy-cli#readme)
+**🗄️ Data & databases**
+```bash
+nammy db list
+nammy db query --query "SELECT * FROM users LIMIT 5" --connect sqlite:///app.db
+nammy "design a schema for a multi-tenant billing system and write the migration"
+```
 
-## 🌟 Star This Repo
+**🌐 Research & automation**
+```bash
+nammy "compare the top 3 JS task runners and write a summary to report.md"
+nammy curl https://api.github.com/zen
+nammy webhook send deploy '{"status":"success"}'
+```
 
-If you find nammy-cli useful, please consider starring the repository to show your support!
+**🤖 Everyday automation**
+```bash
+nammy task add "nightly-backup" "0 2 * * *" "nammy backup create nightly"
+nammy ssh exec --host myserver --user root --command "df -h"
+nammy lint src/ --fix && nammy test
+```
 
-[![GitHub Stars](https://img.shields.io/github/stars/namanharshwal/nammy-cli.svg?style=social)](https://github.com/namanharshwal/nammy-cli/stargazers)
+**💬 Interactive pair-programming**
+```bash
+nammy chat --stream
+# inside the session:
+#   /clear · /memory list · /session list · /subagent <name> <task> · exit
+```
+
+---
+
+## ⌨️ Command Reference
+
+| Area | Commands |
+|---|---|
+| **Agent** | `nammy "task"` · `nammy chat [--stream]` · `nammy --model <name> "task"` |
+| **Models** | `nammy model list\|set\|use\|remove` · `nammy provider list\|add\|remove` |
+| **Code** | `nammy lint [--fix]` · `nammy test [--watch]` · `nammy build [--prod]` |
+| **Git & GitHub** | `nammy git <subcommand>` · `nammy github <action>` |
+| **Ops** | `nammy docker <action>` · `nammy pkg <action>` · `nammy db <action>` · `nammy ssh <action>` |
+| **Ship** | `nammy deploy <target>` · `nammy monitor <target>` · `nammy ci status` |
+| **Setup** | `nammy init` · `nammy config get\|set\|profile\|export\|import` · `nammy completion <shell>` |
+| **State** | `nammy session new\|list\|switch\|clear` · `nammy memory list\|get\|set\|clear` |
+| **Extras** | `nammy dotenv` · `nammy secret` · `nammy scaffold` · `nammy webhook` · `nammy task` · `nammy backup` · `nammy health` · `nammy metrics` · `nammy doctor` |
+
+Extend further with **plugins** (`nammy plugin`) and **MCP servers** (`nammy mcp`) —
+connect any MCP-compatible tool, database, or service in one command.
+
+---
+
+## 🔐 API Keys & Security
+
+- Keys are read from **environment variables at runtime** — never written to disk, never logged
+- Config lives in `~/.nammy-cli/` with restrictive permissions
+- Built-in guards block destructive commands; risky operations ask first
+- `nammy doctor` verifies your whole setup in one command
+
+---
+
+## 🖥️ Verified Platforms
+
+Every push is verified on real machines via CI — not just compiled, but the installed
+CLI is executed end-to-end on each platform:
+
+| | x64 | ARM64 |
+|---|---|---|
+| **Linux** (Ubuntu 22.04 / 24.04) | ✅ | ✅ Jetson · Raspberry Pi · cloud ARM |
+| **macOS** | ✅* | ✅ Apple Silicon |
+| **Windows** | ✅ | ✅ Snapdragon / Surface |
+
+<sub>*Intel Macs: GitHub has retired Intel macOS runners; nammy-cli is pure JavaScript and
+installs normally on Intel Macs (`x64` is a supported target).</sub>
+
+**Node.js:** 20 · 22 · 24 (any ≥ 18 works)
+
+---
+
+## 📄 License
+
+Commercial license — see [LICENSE](LICENSE). © 2026 Naman Harshwal.
+
+## 🔗 Links
+
+[Repository](https://github.com/namanharshwal/nammy-cli) ·
+[Issues](https://github.com/namanharshwal/nammy-cli/issues) ·
+[Actions](https://github.com/namanharshwal/nammy-cli/actions)
+
+<div align="center">
+
+**If nammy-cli saves you time, a ⭐ helps others find it.**
+
+</div>
