@@ -49,7 +49,7 @@ export async function ansible({ action = 'playbook', playbook, inventory, limit,
       }
 
       case 'galaxy': {
-        const [subCmd, ...args] = require('node:process').argv.slice(3);
+        const [subCmd, ...args] = process.argv.slice(3);
         const { stdout, stderr } = await execFileAsync('ansible-galaxy', [subCmd, ...args], {
           cwd: workdir,
           timeout: 120000,
@@ -60,7 +60,7 @@ export async function ansible({ action = 'playbook', playbook, inventory, limit,
       }
 
       case 'vault': {
-        const [subCmd, ...args] = require('node:process').argv.slice(3);
+        const [subCmd, ...args] = process.argv.slice(3);
         const { stdout, stderr } = await execFileAsync('ansible-vault', [subCmd, ...args], {
           cwd: workdir,
           timeout: 60000,

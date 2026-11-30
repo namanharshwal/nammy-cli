@@ -3,7 +3,7 @@
  * sessions, memory, secrets, and webhooks.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, copyFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, copyFileSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -76,7 +76,7 @@ export async function backupCreate(name) {
     );
 
     // Clean up manifest
-    try { require('node:fs').unlinkSync(manifestPath); } catch { /* ignore */ }
+    try { unlinkSync(manifestPath); } catch { /* ignore */ }
 
     return { content: `Backup created: ${backupPath}` };
   } catch (err) {
@@ -119,7 +119,7 @@ export async function backupRestore(backupName) {
       }
     }
 
-    try { require('node:fs').unlinkSync(manifestPath); } catch { /* ignore */ }
+    try { unlinkSync(manifestPath); } catch { /* ignore */ }
 
     return { content: `Backup '${backupName}' restored successfully.` };
   } catch (err) {
@@ -130,6 +130,6 @@ export async function backupRestore(backupName) {
 export function backupRemove(name) {
   const backupPath = join(BACKUPS_DIR, `${name}.nammy-backup.gz`);
   if (!existsSync(backupPath)) return { error: `Backup '${name}' not found.` };
-  require('node:fs').unlinkSync(backupPath);
+  unlinkSync(backupPath);
   return { content: `Backup '${name}' removed.` };
 }

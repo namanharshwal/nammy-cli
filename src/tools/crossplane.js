@@ -13,68 +13,68 @@ export async function crossplane({ action = 'xrd', namespace = 'crossplane-syste
 
     switch (action) {
       case 'install': {
-        const args = ['install', ...require('node:process').argv.slice(3)];
+        const args = ['install', ...process.argv.slice(3)];
         return runCrossplane(args);
       }
 
       case 'uninstall': {
-        const args = ['uninstall', ...require('node:process').argv.slice(3)];
+        const args = ['uninstall', ...process.argv.slice(3)];
         return runCrossplane(args);
       }
 
       case 'xrd': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'XRD subcommand required (list, get, create, delete, patch)' };
-        const args = ['xrd', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['xrd', subCmd, ...process.argv.slice(4)];
         return runCrossplane(args);
       }
 
       case 'xr': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'XR subcommand required (list, get, create, delete, patch)' };
-        const args = ['xr', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['xr', subCmd, ...process.argv.slice(4)];
         return runCrossplane(args);
       }
 
       case 'composition': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Composition subcommand required (list, get, create, delete, patch)' };
-        const args = ['composition', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['composition', subCmd, ...process.argv.slice(4)];
         return runCrossplane(args);
       }
 
       case 'claim': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Claim subcommand required (list, get, create, delete, patch)' };
-        const args = ['claim', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['claim', subCmd, ...process.argv.slice(4)];
         return runCrossplane(args);
       }
 
       case 'provider': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Provider subcommand required (list, get, install, uninstall, configure)' };
-        const args = ['provider', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['provider', subCmd, ...process.argv.slice(4)];
         return runCrossplane(args);
       }
 
       case 'function': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Function subcommand required (list, get, install, uninstall, run)' };
-        const args = ['function', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['function', subCmd, ...process.argv.slice(4)];
         return runCrossplane(args);
       }
 
       case 'trace': {
-        const name = require('node:process').argv[3];
+        const name = process.argv[3];
         if (!name) return { error: 'Trace name required' };
         const args = ['trace', name];
         return runCrossplane(args);
       }
 
       case 'beta': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Beta subcommand required' };
-        const args = ['beta', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['beta', subCmd, ...process.argv.slice(4)];
         return runCrossplane(args);
       }
 

@@ -2,7 +2,7 @@
  * Mv tool — move or rename a file or directory in the workspace.
  */
 
-import { renameSync, statSync } from 'node:fs';
+import { renameSync, statSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { mkdirSync, existsSync } from 'node:fs';
 import { copyFileSync } from 'node:fs';
@@ -39,7 +39,6 @@ export async function mv({ source, destination }, workdir) {
 
 function copyDirRecursive(src, dest) {
   mkdirSync(dest, { recursive: true });
-  const { readdirSync } = require('node:fs');
   for (const entry of readdirSync(src, { withFileTypes: true })) {
     const srcPath = join(src, entry.name);
     const destPath = join(dest, entry.name);
@@ -52,7 +51,6 @@ function copyDirRecursive(src, dest) {
 }
 
 function removeDirRecursive(dir) {
-  const { readdirSync, unlinkSync, rmdirSync } = require('node:fs');
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {

@@ -4,7 +4,7 @@
  * Enterprise-grade license key validation with anti-tampering protection
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -194,7 +194,7 @@ export class LicenseManager {
   deactivate() {
     if (existsSync(LICENSE_FILE)) {
       try {
-        require('node:fs').unlinkSync(LICENSE_FILE);
+        unlinkSync(LICENSE_FILE);
       } catch (err) {
         // Ignore errors
       }

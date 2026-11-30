@@ -21,58 +21,58 @@ export async function argocd({ action = 'app', server, authToken, namespace = 'a
       }
 
       case 'app': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'App subcommand required (get, create, delete, sync, history, rollback, set, unset, wait)' };
-        const args = ['app', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['app', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 
       case 'project': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Project subcommand required (create, delete, get, list, add, remove)' };
-        const args = ['proj', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['proj', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 
       case 'cluster': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Cluster subcommand required (add, remove, list, get)' };
-        const args = ['cluster', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['cluster', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 
       case 'repo': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Repo subcommand required (add, remove, list, get, creds)' };
-        const args = ['repo', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['repo', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 
       case 'cert': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Cert subcommand required (add, remove, list)' };
-        const args = ['cert', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['cert', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 
       case 'account': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Account subcommand required (create, delete, get, list, update)' };
-        const args = ['account', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['account', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 
       case 'gpg': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'GPG subcommand required (add, remove, list)' };
-        const args = ['gpg', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['gpg', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 
       case 'ssh': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'SSH subcommand required (add, remove, list)' };
-        const args = ['ssh', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['ssh', subCmd, ...process.argv.slice(4)];
         return runArgocd(args);
       }
 

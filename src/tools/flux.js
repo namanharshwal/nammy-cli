@@ -14,10 +14,10 @@ export async function flux({ action = 'get', namespace = 'flux-system', ...opts 
     switch (action) {
       case 'install': {
         const args = ['install', ...baseArgs];
-        if (require('node:process').argv.includes('--components')) {
-          const idx = require('node:process').argv.indexOf('--components');
-          if (require('node:process').argv[idx + 1]) {
-            args.push('--components', require('node:process').argv[idx + 1]);
+        if (process.argv.includes('--components')) {
+          const idx = process.argv.indexOf('--components');
+          if (process.argv[idx + 1]) {
+            args.push('--components', process.argv[idx + 1]);
           }
         }
         return runFlux(args);
@@ -29,54 +29,54 @@ export async function flux({ action = 'get', namespace = 'flux-system', ...opts 
       }
 
       case 'bootstrap': {
-        const provider = require('node:process').argv[3];
+        const provider = process.argv[3];
         if (!provider) return { error: 'Bootstrap provider required (github, gitlab, bitbucket, gitea)' };
-        const args = ['bootstrap', provider, ...baseArgs, ...require('node:process').argv.slice(4)];
+        const args = ['bootstrap', provider, ...baseArgs, ...process.argv.slice(4)];
         return runFlux(args);
       }
 
       case 'get': {
-        const resource = require('node:process').argv[3];
+        const resource = process.argv[3];
         if (!resource) return { error: 'Resource type required (kustomizations, helmreleases, sources, receivers, alerts, providers, tenants)' };
         const args = ['get', resource, ...baseArgs];
-        if (require('node:process').argv.includes('--watch')) args.push('--watch');
+        if (process.argv.includes('--watch')) args.push('--watch');
         return runFlux(args);
       }
 
       case 'suspend': {
-        const resource = require('node:process').argv[3];
-        const name = require('node:process').argv[4];
+        const resource = process.argv[3];
+        const name = process.argv[4];
         if (!resource || !name) return { error: 'Resource type and name required' };
         const args = ['suspend', resource, name, ...baseArgs];
         return runFlux(args);
       }
 
       case 'resume': {
-        const resource = require('node:process').argv[3];
-        const name = require('node:process').argv[4];
+        const resource = process.argv[3];
+        const name = process.argv[4];
         if (!resource || !name) return { error: 'Resource type and name required' };
         const args = ['resume', resource, name, ...baseArgs];
         return runFlux(args);
       }
 
       case 'reconcile': {
-        const resource = require('node:process').argv[3];
-        const name = require('node:process').argv[4];
+        const resource = process.argv[3];
+        const name = process.argv[4];
         if (!resource || !name) return { error: 'Resource type and name required' };
         const args = ['reconcile', resource, name, ...baseArgs];
         return runFlux(args);
       }
 
       case 'delete': {
-        const resource = require('node:process').argv[3];
-        const name = require('node:process').argv[4];
+        const resource = process.argv[3];
+        const name = process.argv[4];
         if (!resource || !name) return { error: 'Resource type and name required' };
         const args = ['delete', resource, name, ...baseArgs];
         return runFlux(args);
       }
 
       case 'export': {
-        const resource = require('node:process').argv[3];
+        const resource = process.argv[3];
         if (!resource) return { error: 'Resource type required' };
         const args = ['export', resource, ...baseArgs];
         return runFlux(args);
@@ -88,7 +88,7 @@ export async function flux({ action = 'get', namespace = 'flux-system', ...opts 
       }
 
       case 'completion': {
-        const shell = require('node:process').argv[3] || 'bash';
+        const shell = process.argv[3] || 'bash';
         const args = ['completion', shell];
         return runFlux(args);
       }

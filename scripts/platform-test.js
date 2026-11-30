@@ -8,6 +8,7 @@
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { callTool } from '../src/tools/registry.js';
 import { loadConfig, saveConfig, addModel, listModels, resolveModel } from '../src/config.js';
 import { saveSession, loadSession, listSessions, clearSessions } from '../src/session/store.js';
@@ -238,6 +239,43 @@ async function main() {
   await testAsync('MCP client module imports cleanly', async () => {
     const { MCPManager } = await import('../src/mcp/client.js');
     assert(typeof MCPManager === 'function', 'MCPManager broken');
+  });
+
+  await testAsync('EVERY src/ module imports cleanly (full graph)', async () => {
+    const { readdirSync } = await import('node:fs');
+    const files = [];
+    (function walk(dir) {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (e.isFile() && e.name.endsWith('.js')) files.push(full);
+      }
+    })(join(process.cwd(), 'src'));
+    assert(files.length > 100, `expected 100+ modules, found ${files.length}`);
+    for (const file of files) {
+      // Importing every module catches broken imports, missing exports,
+      // and top-level require()/syntax errors before users ever see them.
+      // pathToFileURL: Windows absolute paths must be file:/// URLs for ESM import.
+      await import(pathToFileURL(file).href);
+    }
+  });
+
+  await testAsync('no require() in ESM source (would crash at runtime)', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const offenders = [];
+    (function walk(dir) {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (e.isFile() && e.name.endsWith('.js')) {
+          const src = readFileSync(full, 'utf8');
+          if (/(^|[^.\w])require\s*\(/.test(src) && !src.includes('createRequire')) {
+            offenders.push(full.split('src').pop());
+          }
+        }
+      }
+    })(join(process.cwd(), 'src'));
+    assert(offenders.length === 0, `require() found in: ${offenders.join(', ')}`);
   });
 
   // ---------- Summary ----------

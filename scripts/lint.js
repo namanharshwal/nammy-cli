@@ -65,7 +65,28 @@ check('No console.log in non-UI source files', () => {
   // Disabled - console.log is acceptable for CLI output
 });
 
-// Check 3: No hardcoded API keys
+// Check 3: No CommonJS require() in ESM source (crashes at runtime)
+check('No require() in ESM source files', () => {
+  const offenders = [];
+  function walk(dir) {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && entry.name.endsWith('.js')) {
+        const content = readFileSync(full, 'utf8');
+        if (/(^|[^.\w])require\s*\(/.test(content) && !content.includes('createRequire')) {
+          offenders.push(full);
+        }
+      }
+    }
+  }
+  walk(SRC);
+  assert(offenders.length === 0, `require() found in ESM files: ${offenders.join(', ')}`);
+});
+
+// Check 4: No hardcoded API keys
 check('No hardcoded API keys in source', () => {
   const apiKeyPatterns = [
     /sk-[a-zA-Z0-9]{20,}/,

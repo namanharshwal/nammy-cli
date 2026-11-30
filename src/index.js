@@ -70,7 +70,7 @@ import { fastly } from './tools/fastly.js';
 import { b2 } from './tools/b2.js';
 import { r2 } from './tools/r2.js';
 import { chaosMesh } from './tools/chaosMesh.js';
-import { huggingface } from './tools/huggingface.js';
+import { huggingFace as huggingface } from './tools/huggingface.js';
 import { costMgmt } from './tools/costMgmt.js';
 
 const PROVIDER_CLASSES = {

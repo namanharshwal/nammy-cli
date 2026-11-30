@@ -40,7 +40,7 @@ export async function helm({ action = 'list', release, chart, namespace = 'defau
 
       case 'list': {
         const args = ['list', '--namespace', namespace];
-        if (require('node:process').argv.includes('--all-namespaces')) args.push('-A');
+        if (process.argv.includes('--all-namespaces')) args.push('-A');
         return runHelm(args);
       }
 
@@ -58,7 +58,7 @@ export async function helm({ action = 'list', release, chart, namespace = 'defau
 
       case 'rollback': {
         if (!release) return { error: 'Release name required for rollback' };
-        const revision = require('node:process').argv[4];
+        const revision = process.argv[4];
         const args = ['rollback', release, revision, '--namespace', namespace];
         return runHelm(args);
       }
@@ -75,12 +75,12 @@ export async function helm({ action = 'list', release, chart, namespace = 'defau
         if (!chart) return { error: 'Chart name required for pull' };
         const args = ['pull', chart];
         if (version) args.push('--version', version);
-        if (require('node:process').argv.includes('--untar')) args.push('--untar');
+        if (process.argv.includes('--untar')) args.push('--untar');
         return runHelm(args);
       }
 
       case 'repo': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Repo subcommand required (add, update, remove, list)' };
         const args = ['repo', subCmd];
         if (subCmd === 'add' && repo && chart) args.push(chart, repo);
@@ -89,9 +89,9 @@ export async function helm({ action = 'list', release, chart, namespace = 'defau
       }
 
       case 'dependency': {
-        const subCmd = require('node:process').argv[3] || 'build';
+        const subCmd = process.argv[3] || 'build';
         const args = ['dependency', subCmd];
-        if (subCmd === 'build' && require('node:process').argv.includes('--skip-refresh')) args.push('--skip-refresh');
+        if (subCmd === 'build' && process.argv.includes('--skip-refresh')) args.push('--skip-refresh');
         return runHelm(args);
       }
 

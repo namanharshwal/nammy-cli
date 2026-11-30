@@ -3,7 +3,7 @@
  * Secrets are stored in ~/.nammy-cli/secrets.json with AES-256-GCM encryption.
  */
 
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +17,6 @@ function getEncryptionKey() {
     throw new Error('NAMMY_SECRET_KEY environment variable not set. Set it to a secure key for secret management.');
   }
   // Derive a 32-byte key from the passphrase
-  const { createHash } = require('node:crypto');
   return createHash('sha256').update(key).digest();
 }
 

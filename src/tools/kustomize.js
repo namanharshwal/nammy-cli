@@ -25,14 +25,14 @@ export async function kustomize({ action = 'build', path = '.', output, enableHe
       }
 
       case 'edit': {
-        const subCmd = require('node:process').argv[3];
+        const subCmd = process.argv[3];
         if (!subCmd) return { error: 'Edit subcommand required (add, remove, set, fix)' };
-        const args = ['edit', subCmd, ...require('node:process').argv.slice(4)];
+        const args = ['edit', subCmd, ...process.argv.slice(4)];
         return runKustomize(args);
       }
 
       case 'create': {
-        const args = ['create', 'resources', ...require('node:process').argv.slice(3)];
+        const args = ['create', 'resources', ...process.argv.slice(3)];
         return runKustomize(args);
       }
 
