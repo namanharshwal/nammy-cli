@@ -2,12 +2,12 @@
  * Redis tools — cache, pub/sub, streams, and data structures.
  */
 
-import { createClient } from 'redis';
-
 let redisClient = null;
 
 export async function redis({ action = 'get', url = 'redis://localhost:6379', key, value, ttl, channel, message, stream, fields, count = 10 }, workdir) {
   try {
+    // Lazy import: third-party dep only required when this tool is actually called
+    const { createClient } = await import('redis');
     if (!redisClient) {
       redisClient = createClient({ url });
       await redisClient.connect();

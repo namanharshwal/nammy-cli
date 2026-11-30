@@ -2,14 +2,14 @@
  * Kafka tools — produce, consume, and manage Kafka topics.
  */
 
-import { Kafka, Partitioners } from 'kafkajs';
-
 let kafkaInstance = null;
 let producer = null;
 let consumers = new Map();
 
 export async function kafka({ action = 'produce', brokers = ['localhost:9092'], topic, messages, groupId, fromBeginning = false }, workdir) {
   try {
+    // Lazy import: third-party dep only required when this tool is actually called
+    const { Kafka, Partitioners } = await import('kafkajs');
     if (!kafkaInstance) {
       kafkaInstance = new Kafka({ clientId: 'nammy-cli', brokers, retry: { initialRetryTime: 100, retries: 3 } });
     }

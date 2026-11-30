@@ -2,10 +2,10 @@
  * NATS wrapper.
  */
 
-import { connect } from 'nats';
-
 export async function nats({ action = 'publish', servers = ['nats://localhost:4222'], subject, message, queue, ...opts }, workdir) {
   try {
+    // Lazy import: third-party dep only required when this tool is actually called
+    const { connect } = await import('nats');
     const nc = await connect({ servers });
 
     switch (action) {

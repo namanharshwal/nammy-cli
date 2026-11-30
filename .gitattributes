@@ -1,0 +1,33 @@
+# nammy-cli — cross-platform line ending rules
+# Normalize all text files to LF in the repository
+* text=auto
+
+# CRITICAL: bin/nammy must have LF endings everywhere.
+# A CRLF shebang (#!/usr/bin/env node\r) breaks execution on Linux/macOS
+# with "env: node\r: No such file or directory".
+bin/nammy text eol=lf
+
+# Source and config files: always LF in repo
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.sh text eol=lf
+
+# Windows-only files keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files (never touch)
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.gz binary
+*.tgz binary

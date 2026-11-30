@@ -70,7 +70,7 @@ import { fastly } from './fastly.js';
 import { b2 } from './b2.js';
 import { r2 } from './r2.js';
 import { chaosMesh } from './chaosMesh.js';
-import { huggingface } from './huggingface.js';
+import { huggingFace as huggingface } from './huggingface.js';
 import { costMgmt } from './costMgmt.js';
 
 const TOOL_IMPL = {

@@ -2,9 +2,7 @@
  * gRPC client — call gRPC services with reflection or proto files.
  */
 
-import { loadSync } from '@grpc/proto-loader';
-import { loadPackageDefinition, credentials, Client } from '@grpc/grpc-js';
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 export async function grpc({ proto, service, method, endpoint, request, metadata }, workdir) {
@@ -18,6 +16,10 @@ export async function grpc({ proto, service, method, endpoint, request, metadata
     if (!existsSync(protoPath)) {
       return { error: `Proto file not found: ${protoPath}` };
     }
+
+    // Lazy import: third-party deps only required when this tool is actually called
+    const { loadSync } = await import('@grpc/proto-loader');
+    const { loadPackageDefinition, credentials } = await import('@grpc/grpc-js');
 
     const packageDefinition = loadSync(protoPath, {
       keepCase: true,

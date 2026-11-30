@@ -10,8 +10,15 @@ on:
 
 jobs:
   test:
-    name: Test & Lint
-    runs-on: ubuntu-latest
+    name: Test & Lint (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -37,6 +44,19 @@ jobs:
 
       - name: Run lint
         run: node scripts/lint.js
+
+      - name: Install CLI globally (npm link)
+        run: npm link
+
+      - name: Verify CLI executes on this OS
+        run: |
+          echo "OS: $(uname -s) | Arch: $(uname -m)"
+          nammy --version
+          nammy --help > /dev/null
+          echo "✅ nammy CLI executes correctly on $(uname -s)"
+
+      - name: Cross-platform tool verification
+        run: node scripts/platform-test.js
 
   build:
     name: Build
@@ -138,7 +158,7 @@ jobs:
     steps:
       - name: Check quality gate
         run: |
-          echo "✅ All quality checks passed"
+          echo "✅ All quality checks passed on all operating systems"
           echo "✅ Build successful"
           echo "✅ Security scan passed"
           echo "🚀 Ready for release"

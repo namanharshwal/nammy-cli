@@ -2,10 +2,10 @@
  * etcd wrapper.
  */
 
-import { Client } from 'etcd3';
-
 export async function etcd({ action = 'get', endpoints = ['http://localhost:2379'], key, value, prefix, ...opts }, workdir) {
   try {
+    // Lazy import: third-party dep only required when this tool is actually called
+    const { Client } = await import('etcd3');
     const client = new Client({ endpoints });
 
     switch (action) {

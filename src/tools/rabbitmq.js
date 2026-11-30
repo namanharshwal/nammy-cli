@@ -2,13 +2,13 @@
  * RabbitMQ tools — publish, consume, and manage RabbitMQ queues/exchanges.
  */
 
-import { connect } from 'amqplib';
-
 let rabbitConnection = null;
 let rabbitChannel = null;
 
 export async function rabbitmq({ action = 'publish', url = 'amqp://localhost', exchange, queue, routingKey, message, durable = true }, workdir) {
   try {
+    // Lazy import: third-party dep only required when this tool is actually called
+    const { connect } = await import('amqplib');
     if (!rabbitConnection) {
       rabbitConnection = await connect(url);
       rabbitChannel = await rabbitConnection.createChannel();
