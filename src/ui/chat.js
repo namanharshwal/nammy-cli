@@ -10,6 +10,7 @@ import { AgentLoop } from '../agent/loop.js';
 import { SubagentManager } from '../agent/subagent.js';
 import { saveSession, loadSession, listSessions, clearSessions } from '../session/store.js';
 import { loadProjectInstructions } from '../config.js';
+import { ChatDatabase } from '../database/index.js';
 
 export async function startChat({
   provider,
@@ -25,6 +26,14 @@ export async function startChat({
     input: process.stdin,
     output: process.stdout,
     prompt: 'nammy> ',
+  });
+
+  const chatDb = new ChatDatabase();
+  chatDb.startConversation({
+    model: modelInfo.model,
+    provider: modelInfo.provider,
+    endpoint: modelInfo.endpoint,
+    workdir: session.workdir,
   });
 
   const subagentManager = new SubagentManager({
@@ -130,6 +139,7 @@ export async function startChat({
     }
 
     // Regular task — run agent loop
+    chatDb.addUserMessage(input);
     const spinner = new Spinner('thinking...');
     spinner.start();
 
@@ -147,9 +157,11 @@ export async function startChat({
       spinner.stop();
       console.log(`\n${text}\n`);
       if (!done) console.log(`(stopped after ${iterations} iterations)\n`);
+      chatDb.addAssistantMessage(text);
       saveSessionFn(session);
     } catch (err) {
       spinner.stop();
+      chatDb.addErrorMessage(err.message);
       console.error(`\n${c('Error: ' + err.message, 'red')}\n`);
     }
 

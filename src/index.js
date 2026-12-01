@@ -48,6 +48,7 @@ import { backupList, backupCreate, backupRestore, backupRemove } from './backup/
 import { healthCheck } from './health/index.js';
 import { Cache } from './cache/index.js';
 import { getMetrics } from './metrics/index.js';
+import { ChatDatabase } from './database/index.js';
 import { authLogin, authLogout, authStatus, authToken } from './auth/index.js';
 import { aliasSet, aliasRemove, aliasList, aliasResolve } from './alias/index.js';
 import { mongodb } from './tools/mongodb.js';
@@ -172,6 +173,7 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
   if (cmd === 'chaosMesh') return handleChaosMeshCommand(args);
   if (cmd === 'huggingface') return handleHuggingFaceCommand(args);
   if (cmd === 'costMgmt') return handleCostMgmtCommand(args);
+  if (cmd === 'history') return handleHistoryCommand(args);
 
   // --- chat ---
   if (cmd === 'chat') {
@@ -179,7 +181,7 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
   }
 
   // --- single-shot prompt ---
-  if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt'].includes(cmd))) {
+  if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt','history'].includes(cmd))) {
     const prompt = [cmd, ...args].filter(Boolean).join(' ');
     return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback);
   }
@@ -1620,4 +1622,94 @@ async function handleCostMgmtCommand(args) {
   const result = await callTool('costMgmt', { action, provider, start, end, granularity, dimension, service, scope, billingAccount, name, amount, timePeriod, timeframe, term }, process.cwd());
   if (result.error) { console.error(`${c('Cost Mgmt error: ' + result.error, 'red')}`); process.exitCode = 1; return; }
   console.log(result.content);
+}
+
+// ============================================================================
+// HISTORY COMMAND — structured local database of all conversations
+// ============================================================================
+function handleHistoryCommand(args) {
+  const db = new ChatDatabase();
+  const sub = args[0];
+
+  if (sub === 'list') {
+    const convs = db.listConversations();
+    if (convs.length === 0) { console.log('No conversations saved.'); return; }
+    printTable(
+      ['ID', 'Title', 'Model', 'Messages', 'Tools', 'Created'],
+      convs.map(c => [c.id, c.title?.slice(0, 40) || '', c.model || '', String(c.messageCount || 0), String(c.toolCallCount || 0), (c.createdAt || '').slice(0, 19)])
+    );
+    return;
+  }
+
+  if (sub === 'show') {
+    const id = args[1];
+    if (!id) { console.log('Usage: nammy history show <id>'); process.exitCode = 1; return; }
+    const conv = db.getConversation(id);
+    if (!conv) { console.log(`Conversation '${id}' not found.`); process.exitCode = 1; return; }
+    console.log(`\n${c('Title:', 'bold')} ${conv.title}`);
+    console.log(`${c('Model:', 'bold')} ${conv.model} | ${c('Provider:', 'bold')} ${conv.provider}`);
+    console.log(`${c('Created:', 'bold')} ${conv.createdAt} | ${c('Messages:', 'bold')} ${conv.messageCount} | ${c('Tool calls:', 'bold')} ${conv.toolCallCount}`);
+    console.log('');
+    for (const m of conv.messages) {
+      const icon = m.role === 'user' ? '👤' : m.role === 'assistant' ? '🤖' : m.role === 'error' ? '⚠️' : '🔧';
+      console.log(`${icon} [${m.timestamp}] ${m.role}:`);
+      console.log(`  ${String(m.content).slice(0, 500)}`);
+      if (m.toolCalls && m.toolCalls.length > 0) {
+        console.log(`  🔧 Tools: ${m.toolCalls.map(t => t.name).join(', ')}`);
+      }
+      console.log('');
+    }
+    return;
+  }
+
+  if (sub === 'search') {
+    const query = args.slice(1).join(' ');
+    if (!query) { console.log('Usage: nammy history search <query>'); process.exitCode = 1; return; }
+    const results = db.searchConversations(query);
+    if (results.length === 0) { console.log(`No conversations matching '${query}'.`); return; }
+    console.log(`Found ${results.length} conversation(s) matching '${query}':`);
+    for (const r of results) {
+      console.log(`  ${c(r.id, 'cyan')} — ${r.title?.slice(0, 50)} ${r.matchedIn ? `(matched in ${r.matchedIn})` : ''}`);
+    }
+    return;
+  }
+
+  if (sub === 'stats') {
+    const stats = db.getStats();
+    console.log('Conversation Database Stats:');
+    console.log(`  Total conversations: ${stats.conversations}`);
+    console.log(`  Total messages: ${stats.totalMessages}`);
+    console.log(`  Total tool calls: ${stats.totalToolCalls}`);
+    console.log(`  Oldest: ${stats.oldest || 'N/A'}`);
+    console.log(`  Newest: ${stats.newest || 'N/A'}`);
+    return;
+  }
+
+  if (sub === 'export') {
+    const format = args[1] || 'json';
+    const result = db.exportAll(format);
+    if (format === 'json') {
+      console.log(JSON.stringify(result.data, null, 2));
+    } else if (format === 'markdown') {
+      console.log(result.data);
+    }
+    return;
+  }
+
+  if (sub === 'delete') {
+    const id = args[1];
+    if (!id) { console.log('Usage: nammy history delete <id>'); process.exitCode = 1; return; }
+    db.deleteConversation(id);
+    console.log(`${c('Conversation deleted:', 'green')} ${id}`);
+    return;
+  }
+
+  if (sub === 'clear') {
+    db.deleteAll();
+    console.log(`${c('All conversations cleared.', 'green')}`);
+    return;
+  }
+
+  console.log('Usage: nammy history <list|show <id>|search <query>|stats|export [json|markdown]|delete <id>|clear>');
+  process.exitCode = 1;
 }

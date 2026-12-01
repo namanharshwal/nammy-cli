@@ -12,6 +12,7 @@ import { getTodos, clearTodos } from '../tools/todowrite.js';
 import { MCPManager } from '../mcp/client.js';
 import { MemoryStore } from '../memory/store.js';
 import { c } from '../ui/index.js';
+import { ChatDatabase } from '../database/index.js';
 
 const SYSTEM_PROMPT_TEMPLATE = `You are nammy, a complete agentic terminal CLI assistant. You help users accomplish tasks by reasoning, calling tools, observing results, and iterating until the task is complete.
 
@@ -45,6 +46,7 @@ export class AgentLoop {
     this.mcpManager = mcpManager;
     this.memory = memory;
     this.confirmCallback = confirmCallback;
+    this.chatDb = new ChatDatabase();
     this.workdir = session.workdir || process.cwd();
   }
 
@@ -139,22 +141,31 @@ export class AgentLoop {
 
   async executeTool(toolCall) {
     const { name, input } = toolCall;
+    const start = Date.now();
 
+    let result;
     // Handle MCP tools
     if (name.startsWith('mcp__')) {
       try {
-        const result = await this.mcpManager.callMCPTool(name, input);
-        return { mcp: true, result };
+        result = await this.mcpManager.callMCPTool(name, input);
+        result = { mcp: true, result };
       } catch (err) {
-        return { error: `MCP error: ${err.message}` };
+        result = { error: `MCP error: ${err.message}` };
+      }
+    } else {
+      try {
+        result = await callTool(name, input, this.workdir, this.confirmCallback);
+      } catch (err) {
+        result = { error: err.message };
       }
     }
 
+    // Record tool call in database
     try {
-      return await callTool(name, input, this.workdir, this.confirmCallback);
-    } catch (err) {
-      return { error: err.message };
-    }
+      this.chatDb.addToolCall(name, input, result, Date.now() - start);
+    } catch { /* don't fail the tool call if db write fails */ }
+
+    return result;
   }
 
   static createSession(workdir, maxIterations, projectInstructions) {
