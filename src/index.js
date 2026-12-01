@@ -181,7 +181,7 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
   // --- single-shot prompt ---
   if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt'].includes(cmd))) {
     const prompt = [cmd, ...args].filter(Boolean).join(' ');
-    return handleSingleShot(config, prompt, modelOverride, providerOverride, mcpManager, memory, confirmCallback);
+    return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback);
   }
 
   console.log('nammy: unknown command. Run `nammy --help` for usage.');
@@ -799,7 +799,7 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
 // ============================================================================
 // SINGLE-SHOT
 // ============================================================================
-async function handleSingleShot(config, prompt, modelOverride, providerOverride, mcpManager, memory, confirmCallback) {
+async function handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);
