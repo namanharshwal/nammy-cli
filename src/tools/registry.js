@@ -523,7 +523,17 @@ const TOOL_DEFINITIONS = {
 };
 
 export function getToolDefinitions() {
-  return Object.values(TOOL_DEFINITIONS);
+  // Format tool definitions in OpenAI function-calling format:
+  // { type: "function", function: { name, description, parameters } }
+  // This is what NVIDIA NIM, OpenAI, Groq, OpenRouter, etc. all expect.
+  return Object.values(TOOL_DEFINITIONS).map(def => ({
+    type: 'function',
+    function: {
+      name: def.name,
+      description: def.description,
+      parameters: def.parameters,
+    },
+  }));
 }
 
 export function getToolNames() {
