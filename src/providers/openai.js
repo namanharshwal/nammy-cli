@@ -5,7 +5,52 @@
  * Supports function-calling tools via the standard `tools` parameter.
  */
 
-import { BaseProvider } from './base.js';
+import { BaseProvider, fetchWithRetry } from './base.js';
+
+/** Convert internal message history to the exact wire format the API expects. */
+function toAPIMessages(messages) {
+  return messages.map((m) => {
+    if (m.role === 'assistant' && m.toolCalls?.length) {
+      return {
+        role: 'assistant',
+        content: m.content || '',
+        tool_calls: m.toolCalls.map((tc) => ({
+          type: 'function',
+          id: tc.id,
+          function: {
+            name: tc.name,
+            arguments: typeof tc.input === 'string' ? tc.input : JSON.stringify(tc.input ?? {}),
+          },
+        })),
+      };
+    }
+    if (m.role === 'tool') {
+      return {
+        role: 'tool',
+        tool_call_id: m.toolCallId,
+        content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? ''),
+      };
+    }
+    return { role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '') };
+  });
+}
+
+function parseToolCalls(message) {
+  return (message.tool_calls || []).map((tc, i) => {
+    const raw = tc.function?.arguments ?? tc.arguments;
+    let input = {};
+    if (typeof raw === 'string' && raw.trim()) {
+      try { input = JSON.parse(raw); } catch { input = { _raw: raw }; }
+    } else if (raw && typeof raw === 'object') {
+      input = raw;
+    }
+    return {
+      id: tc.id || `call_${Date.now()}_${i}`,
+      name: tc.function?.name || tc.name,
+      input,
+    };
+  });
+}
 
 export class OpenAICompatibleProvider extends BaseProvider {
   constructor(config) {
@@ -18,7 +63,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
 
     const body = {
       model: this.model,
-      messages,
+      messages: toAPIMessages(messages),
       temperature: opts.temperature ?? 0.7,
       max_tokens: opts.maxTokens ?? 4096,
       stream: false,
@@ -29,38 +74,24 @@ export class OpenAICompatibleProvider extends BaseProvider {
       body.tool_choice = 'auto';
     }
 
-    const res = await fetch(`${this.baseUrl}/chat/completions`, {
+    const headers = { 'Content-Type': 'application/json' };
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+    const res = await fetchWithRetry(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
+      headers,
       body: JSON.stringify(body),
     });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(
-        `Provider ${this.name} (${this.endpoint}) returned ${res.status}: ${errText}`
-      );
-    }
 
     const data = await res.json();
     const choice = data.choices?.[0];
     if (!choice) throw new Error(`Provider ${this.name} returned no choices`);
 
     const message = choice.message || {};
-    const toolCalls = (message.tool_calls || []).map((tc) => ({
-      id: tc.id,
-      name: tc.function?.name || tc.name,
-      input: typeof tc.function?.arguments === 'string'
-        ? JSON.parse(tc.function.arguments)
-        : (tc.function?.arguments || {}),
-    }));
 
     return {
       text: message.content || '',
-      toolCalls,
+      toolCalls: parseToolCalls(message),
       finishReason: choice.finish_reason || 'stop',
       usage: data.usage || null,
       reasoningContent: message.reasoning_content || message.reasoning || null,

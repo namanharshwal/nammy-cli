@@ -35,6 +35,20 @@ Rules:
 {{MEMORY}}
 `;
 
+/** Cap tool results entering the model context; keeps huge outputs from blowing the window. */
+const MAX_TOOL_RESULT_CHARS = 60_000;
+function truncateToolResult(result) {
+  let json;
+  try { json = JSON.stringify(result) ?? 'null'; } catch { json = '"[unserializable tool result]"'; }
+  if (json.length <= MAX_TOOL_RESULT_CHARS) return json;
+  return JSON.stringify({
+    truncated: true,
+    originalLength: json.length,
+    preview: json.slice(0, MAX_TOOL_RESULT_CHARS),
+    note: `Tool result truncated at ${MAX_TOOL_RESULT_CHARS} chars. Re-run the tool with narrower arguments (e.g. read specific offsets, grep with filters) for more.`,
+  });
+}
+
 export class AgentLoop {
   constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback }) {
     this.provider = provider;
@@ -91,11 +105,22 @@ export class AgentLoop {
       { role: 'user', content: prompt },
     ];
 
+    let usageTotals = null;
+    const accumulateUsage = (usage) => {
+      if (!usage) return;
+      const p = usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokenCount ?? 0;
+      const c2 = usage.completion_tokens ?? usage.output_tokens ?? usage.candidatesTokenCount ?? 0;
+      const t = usage.total_tokens ?? usage.totalTokenCount ?? (p + c2);
+      if (!usageTotals) usageTotals = { prompt: 0, completion: 0, total: 0 };
+      usageTotals.prompt += p; usageTotals.completion += c2; usageTotals.total += t || (p + c2);
+    };
+
     for (let iter = 0; iter < this.maxIterations; iter++) {
       const result = await this.provider.chat(messages, tools, {
         temperature: 0.7,
         maxTokens: 4096,
       });
+      accumulateUsage(result.usage);
 
     // If plain text response, we're done
     if (!result.toolCalls || result.toolCalls.length === 0) {
@@ -114,7 +139,7 @@ export class AgentLoop {
         });
       } catch { /* don't fail if db write fails */ }
 
-      return { text, done: true, iterations: iter + 1, usage: result.usage };
+      return { text, done: true, iterations: iter + 1, usage: result.usage, usageTotals };
     }
 
       // Model wants to call tools — limit per turn
@@ -134,8 +159,9 @@ export class AgentLoop {
       for (let i = 0; i < toolCalls.length; i++) {
         messages.push({
           role: 'tool',
-          content: JSON.stringify(toolResults[i]),
+          content: truncateToolResult(toolResults[i]),
           toolCallId: toolCalls[i].id,
+          toolName: toolCalls[i].name,
         });
       }
 
@@ -148,6 +174,7 @@ export class AgentLoop {
       text: `[Agent stopped after ${this.maxIterations} iterations — task may not be complete.]`,
       done: false,
       iterations: this.maxIterations,
+      usageTotals,
     };
   }
 

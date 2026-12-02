@@ -4,7 +4,7 @@
  * Supports function calling via tools.
  */
 
-import { BaseProvider } from './base.js';
+import { BaseProvider, fetchWithRetry } from './base.js';
 
 export class GeminiProvider extends BaseProvider {
   constructor(config) {
@@ -28,9 +28,14 @@ export class GeminiProvider extends BaseProvider {
       const parts = [];
 
       if (msg.role === 'tool') {
+        // Gemini expects the FUNCTION NAME here, not a call id.
+        // loop.js stores the resolved name on toolName; fall back to stripping
+        // the timestamp suffix from the synthetic id (name-<ts>).
+        const fnName = msg.toolName
+          || String(msg.toolCallId || 'unknown').replace(/-\d+.*$/, '');
         parts.push({
           functionResponse: {
-            name: msg.toolCallId || 'unknown',
+            name: fnName,
             response: { result: typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content) },
           },
         });
@@ -73,7 +78,7 @@ export class GeminiProvider extends BaseProvider {
       }];
     }
 
-    const res = await fetch(
+    const res = await fetchWithRetry(
       `${this.baseUrl}/models/${this.model}:generateContent?key=${apiKey}`,
       {
         method: 'POST',
@@ -81,13 +86,6 @@ export class GeminiProvider extends BaseProvider {
         body: JSON.stringify(body),
       }
     );
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(
-        `Provider ${this.name} (${this.endpoint}) returned ${res.status}: ${errText}`
-      );
-    }
 
     const data = await res.json();
     const candidate = data.candidates?.[0];

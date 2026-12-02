@@ -5,6 +5,7 @@
  */
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const ROOT = process.cwd();
@@ -32,11 +33,7 @@ function assert(condition, message) {
 }
 
 // Check 1: All JS files have valid syntax
-check('All JS files have valid syntax', async () => {
-  const { execFileSync } = await import('node:child_process');
-  const { execSync } = await import('node:child_process');
-  
-  // Check src files
+check('All JS files have valid syntax', () => {
   const files = [];
   function walk(dir) {
     const entries = readdirSync(dir, { withFileTypes: true });
@@ -53,9 +50,9 @@ check('All JS files have valid syntax', async () => {
 
   for (const file of files) {
     try {
-      execSync(`node --check "${file}"`, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' });
+      execFileSync(process.execPath, ['--check', file], { cwd: ROOT, stdio: 'pipe' });
     } catch (err) {
-      throw new Error(`${file} has syntax errors: ${err.message}`);
+      throw new Error(`${file}: ${String(err.stderr || err.message).split('\n').slice(0, 3).join(' ')}`);
     }
   }
 });

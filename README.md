@@ -49,8 +49,9 @@ No pipelines to configure. No plugins to hunt for. It just works.
 | 🧠 **Truly agentic** | Plans → acts → observes → iterates until done |
 | 🔌 **Any model, one command** | NVIDIA, OpenAI, Claude, Gemini, Groq, OpenRouter, Ollama — switch anytime |
 | 🧰 **100+ capabilities built in** | Files, shell, git, docker, databases, cloud CLIs, CI/CD, monitoring |
+| 📂 **Reads any file** | Text (UTF-8/UTF-16), code, binaries (images, executables, archives, DBs) — big files paged, never crashes |
 | 🆓 **Free to run** | Pair it with free API tiers — or go 100% offline with Ollama |
-| 🖥️ **Runs everywhere** | Windows, macOS, Linux · x64 & ARM64 · laptops, Jetson, Raspberry Pi |
+| 🖥️ **Runs everywhere** | Windows, macOS, Linux · x64 & ARM64 · Kali, BlackArch, Ubuntu, Jetson, Raspberry Pi |
 | 🔒 **Keys stay yours** | API keys live in environment variables — never stored, never logged |
 
 ---
@@ -263,14 +264,19 @@ CLI is executed end-to-end on each platform:
 
 | | x64 | ARM64 |
 |---|---|---|
-| **Linux** (Ubuntu 22.04 / 24.04) | ✅ | ✅ Jetson · Raspberry Pi · cloud ARM |
+| **Ubuntu** 22.04 / 24.04 / newer | ✅ | ✅ Jetson · Raspberry Pi · cloud ARM |
+| **Kali Linux** (rolling) | ✅ | ✅ |
+| **BlackArch / Arch** (rolling) | ✅ | ✅ |
 | **macOS** | ✅* | ✅ Apple Silicon |
 | **Windows** | ✅ | ✅ Snapdragon / Surface |
 
 <sub>*Intel Macs: GitHub has retired Intel macOS runners; nammy-cli is pure JavaScript and
 installs normally on Intel Macs (`x64` is a supported target).</sub>
 
-**Node.js:** 20 · 22 · 24 (any ≥ 18 works)
+**Node.js:** 20 · 22 · 24 (any ≥ 18 works) · **Distro note:** nammy-cli is pure
+JavaScript with zero native dependencies — if Node runs, nammy runs. Shell tools
+prefer `bash` (default on Kali, BlackArch, Ubuntu) and fall back to `/bin/sh`
+elsewhere. Install Node via `apt`/`pacman` or [nodesource](https://github.com/nodesource/distributions).
 
 ---
 

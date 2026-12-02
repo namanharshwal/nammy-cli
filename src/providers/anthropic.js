@@ -4,7 +4,7 @@
  * Supports tool use via the standard `tools` parameter.
  */
 
-import { BaseProvider } from './base.js';
+import { BaseProvider, fetchWithRetry } from './base.js';
 
 export class AnthropicProvider extends BaseProvider {
   constructor(config) {
@@ -17,7 +17,7 @@ export class AnthropicProvider extends BaseProvider {
 
     // Convert OpenAI-style messages to Anthropic format
     let system = '';
-    const anthropicMessages = [];
+    const converted = [];
     for (const msg of messages) {
       if (msg.role === 'system') {
         system = msg.content;
@@ -25,7 +25,7 @@ export class AnthropicProvider extends BaseProvider {
       }
       if (msg.role === 'tool') {
         // Anthropic uses user role for tool results with tool_use id
-        anthropicMessages.push({
+        converted.push({
           role: 'user',
           content: [
             {
@@ -38,7 +38,7 @@ export class AnthropicProvider extends BaseProvider {
         continue;
       }
       if (msg.role === 'assistant' && msg.toolCalls) {
-        anthropicMessages.push({
+        converted.push({
           role: 'assistant',
           content: [
             ...(msg.content ? [{ type: 'text', text: msg.content }] : []),
@@ -53,10 +53,23 @@ export class AnthropicProvider extends BaseProvider {
         continue;
       }
       if (msg.role === 'user' || msg.role === 'assistant') {
-        anthropicMessages.push({
+        converted.push({
           role: msg.role,
           content: typeof msg.content === 'string' ? msg.content : JSON.stringify(msg.content),
         });
+      }
+    }
+
+    // Merge consecutive same-role messages (Anthropic rejects them)
+    const anthropicMessages = [];
+    for (const msg of converted) {
+      const prev = anthropicMessages[anthropicMessages.length - 1];
+      if (prev && prev.role === msg.role && typeof prev.content === 'string' && typeof msg.content === 'string') {
+        prev.content = `${prev.content}\n\n${msg.content}`;
+      } else if (prev && prev.role === msg.role && Array.isArray(prev.content) && Array.isArray(msg.content)) {
+        prev.content = [...prev.content, ...msg.content];
+      } else {
+        anthropicMessages.push(msg);
       }
     }
 
@@ -76,7 +89,7 @@ export class AnthropicProvider extends BaseProvider {
       }));
     }
 
-    const res = await fetch(`${this.baseUrl}/messages`, {
+    const res = await fetchWithRetry(`${this.baseUrl}/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -85,13 +98,6 @@ export class AnthropicProvider extends BaseProvider {
       },
       body: JSON.stringify(body),
     });
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(
-        `Provider ${this.name} (${this.endpoint}) returned ${res.status}: ${errText}`
-      );
-    }
 
     const data = await res.json();
     const textParts = [];

@@ -177,8 +177,8 @@ async function tagDispatcher(args, workdir) {
 const TOOL_DEFINITIONS = {
   read: {
     name: 'read',
-    description: 'Read the contents of a file from the workspace.',
-    parameters: { type: 'object', properties: { path: { type: 'string', description: 'Path to the file to read (relative to workdir)' } }, required: ['path'] },
+    description: 'Read a file from the workspace. Handles ANY file type: text (UTF-8/UTF-16) returns as text; binary files (images, executables, archives, databases) return metadata + hex preview. Huge files are paged — use offset to continue reading.',
+    parameters: { type: 'object', properties: { path: { type: 'string', description: 'Path to the file (relative to workdir, or absolute)' }, offset: { type: 'number', description: 'Byte offset to start reading from (for paging large files)' } }, required: ['path'] },
   },
   write: {
     name: 'write',
@@ -187,8 +187,8 @@ const TOOL_DEFINITIONS = {
   },
   edit: {
     name: 'edit',
-    description: 'Replace an exact string in a file with another string.',
-    parameters: { type: 'object', properties: { path: { type: 'string', description: 'Path to the file (relative to workdir)' }, oldString: { type: 'string', description: 'Exact text to replace' }, newString: { type: 'string', description: 'Replacement text' } }, required: ['path', 'oldString', 'newString'] },
+    description: 'Replace an exact string in a text file. CRLF-tolerant. Replaces the FIRST occurrence unless replaceAll is true.',
+    parameters: { type: 'object', properties: { path: { type: 'string', description: 'Path to the file (relative to workdir, or absolute)' }, oldString: { type: 'string', description: 'Exact text to replace' }, newString: { type: 'string', description: 'Replacement text' }, replaceAll: { type: 'boolean', description: 'Replace every occurrence instead of just the first (default false)' } }, required: ['path', 'oldString', 'newString'] },
   },
   bash: {
     name: 'bash',
@@ -197,8 +197,8 @@ const TOOL_DEFINITIONS = {
   },
   grep: {
     name: 'grep',
-    description: 'Search for text across files in the workspace.',
-    parameters: { type: 'object', properties: { pattern: { type: 'string', description: 'Regex pattern to search for' }, path: { type: 'string', description: 'Directory or file to search in (relative to workdir)' } }, required: ['pattern'] },
+    description: 'Regex search across workspace text files (skips binaries, node_modules, .git, build dirs).',
+    parameters: { type: 'object', properties: { pattern: { type: 'string', description: 'Regex pattern to search for' }, path: { type: 'string', description: 'Directory or file to search in (relative to workdir)' }, include: { type: 'string', description: 'Only search files matching this glob, e.g. "*.js" or "*.ts,*.tsx"' }, ignoreCase: { type: 'boolean', description: 'Case-insensitive search' } }, required: ['pattern'] },
   },
   glob: {
     name: 'glob',

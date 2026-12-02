@@ -81,7 +81,28 @@ const PROVIDER_CLASSES = {
   gemini: GeminiProvider,
 };
 
+/** Production guards: clean messages instead of raw stack dumps. */
+function installGlobalGuards() {
+  if (installGlobalGuards._done) return;
+  installGlobalGuards._done = true;
+  process.on('unhandledRejection', (err) => {
+    // Often a benign background fetch/UI rejection — log, keep running.
+    if (process.env.NAMMY_DEBUG) console.error('nammy: unhandled rejection:', err?.stack || err);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error(`\nnammy: unexpected error: ${err?.message || err}`);
+    if (process.env.NAMMY_DEBUG) console.error(err?.stack || '');
+    process.exit(1);
+  });
+  // Ctrl+C: exit immediately with a clean line (sessions are auto-saved).
+  process.on('SIGINT', () => {
+    console.log('\n\n  👋 nammy: interrupted. Session saved.');
+    process.exit(0);
+  });
+}
+
 export async function boot({ cmd, args, modelOverride, providerOverride, stream }) {
+  installGlobalGuards();
   const config = loadConfig();
   const memory = new MemoryStore();
   const mcpManager = new MCPManager();
