@@ -2,9 +2,10 @@
  * Memory store — persistent facts across sessions.
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, mkdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { writeFileAtomic } from '../atomic.js';
 
 const MEMORY_DIR = join(homedir(), '.nammy-cli');
 const MEMORY_FILE = join(MEMORY_DIR, 'memory.json');
@@ -27,7 +28,7 @@ export class MemoryStore {
   }
 
   save() {
-    writeFileSync(MEMORY_FILE, JSON.stringify(this.memory, null, 2), { mode: 0o600 });
+    writeFileAtomic(MEMORY_FILE, JSON.stringify(this.memory, null, 2));
   }
 
   set(key, value) {

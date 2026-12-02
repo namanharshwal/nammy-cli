@@ -19,6 +19,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { writeFileAtomic } from '../atomic.js';
 
 const DB_DIR = join(homedir(), '.nammy-cli', 'database');
 const CONV_DIR = join(DB_DIR, 'conv');
@@ -287,10 +288,9 @@ export class ChatDatabase {
 
   _saveConv() {
     if (!this.currentConv) return;
-    writeFileSync(
+    writeFileAtomic(
       join(CONV_DIR, `${this.currentConv.id}.json`),
-      JSON.stringify(this.currentConv, null, 2),
-      { mode: 0o600 }
+      JSON.stringify(this.currentConv, null, 2)
     );
   }
 
@@ -312,7 +312,7 @@ export class ChatDatabase {
     const idx = index.findIndex(c => c.id === entry.id);
     if (idx >= 0) index[idx] = entry;
     else index.unshift(entry);
-    writeFileSync(INDEX_FILE, JSON.stringify(index, null, 2), { mode: 0o600 });
+    writeFileAtomic(INDEX_FILE, JSON.stringify(index, null, 2));
   }
 
   _ensureIndex() {
@@ -323,7 +323,7 @@ export class ChatDatabase {
     this._ensureIndex();
     const index = JSON.parse(readFileSync(INDEX_FILE, 'utf8'));
     const filtered = index.filter(c => c.id !== id);
-    writeFileSync(INDEX_FILE, JSON.stringify(filtered, null, 2), { mode: 0o600 });
+    writeFileAtomic(INDEX_FILE, JSON.stringify(filtered, null, 2));
   }
 
   _appendToolLog(entry) {
@@ -334,7 +334,7 @@ export class ChatDatabase {
       try { log = JSON.parse(readFileSync(toolFile, 'utf8')); } catch { log = []; }
     }
     log.push(entry);
-    writeFileSync(toolFile, JSON.stringify(log, null, 2), { mode: 0o600 });
+    writeFileAtomic(toolFile, JSON.stringify(log, null, 2));
   }
 
   _saveAll() {

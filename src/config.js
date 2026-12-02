@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync, readdirSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { writeFileAtomic } from './atomic.js';
 
 const CONFIG_DIR = join(homedir(), '.nammy-cli');
 const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
@@ -56,7 +57,7 @@ export function loadConfig() {
 export function saveConfig(config) {
   ensureDirs();
   config.updatedAt = new Date().toISOString();
-  writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), { mode: 0o600 });
+  writeFileAtomic(CONFIG_FILE, JSON.stringify(config, null, 2));
 }
 
 export function resolveModel(config, modelOverride, providerOverride) {
@@ -228,7 +229,7 @@ export function loadMemory() {
 
 export function saveMemory(memory) {
   ensureDirs();
-  writeFileSync(MEMORY_FILE, JSON.stringify(memory, null, 2), { mode: 0o600 });
+  writeFileAtomic(MEMORY_FILE, JSON.stringify(memory, null, 2));
 }
 
 export function memorySet(memory, key, value) {

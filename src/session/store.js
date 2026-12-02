@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { writeFileAtomic } from '../atomic.js';
 
 const SESSIONS_DIR = join(homedir(), '.nammy-cli', 'sessions');
 
@@ -14,7 +15,7 @@ export function sessionFilePath(sessionId) {
 }
 
 export function saveSession(session) {
-  writeFileSync(sessionFilePath(session.id), JSON.stringify(session, null, 2), { mode: 0o600 });
+  writeFileAtomic(sessionFilePath(session.id), JSON.stringify(session, null, 2));
 }
 
 export function loadSession(sessionId) {
