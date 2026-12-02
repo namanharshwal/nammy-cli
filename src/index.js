@@ -49,6 +49,7 @@ import { healthCheck } from './health/index.js';
 import { Cache } from './cache/index.js';
 import { getMetrics } from './metrics/index.js';
 import { ChatDatabase } from './database/index.js';
+import { setTheme, getThemeName, THEME_NAMES } from './themes/index.js';
 import { authLogin, authLogout, authStatus, authToken } from './auth/index.js';
 import { aliasSet, aliasRemove, aliasList, aliasResolve } from './alias/index.js';
 import { mongodb } from './tools/mongodb.js';
@@ -174,6 +175,7 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
   if (cmd === 'huggingface') return handleHuggingFaceCommand(args);
   if (cmd === 'costMgmt') return handleCostMgmtCommand(args);
   if (cmd === 'history') return handleHistoryCommand(args);
+  if (cmd === 'theme') return handleThemeCommand(args);
 
   // --- chat ---
   if (cmd === 'chat') {
@@ -187,7 +189,7 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
   }
 
   // --- single-shot prompt ---
-  if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt','history'].includes(cmd))) {
+  if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt','history','theme'].includes(cmd))) {
     const prompt = [cmd, ...args].filter(Boolean).join(' ');
     return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback);
   }
@@ -1733,4 +1735,23 @@ function handleHistoryCommand(args) {
 
   console.log('Usage: nammy history <list|show <id>|search <query>|stats|export [json|markdown]|delete <id>|clear>');
   process.exitCode = 1;
+}
+
+// ============================================================================
+// THEME COMMAND
+// ============================================================================
+function handleThemeCommand(args) {
+  const sub = args[0];
+  if (!sub) {
+    console.log(`Current theme: ${getThemeName()}`);
+    console.log(`Available themes: ${THEME_NAMES.join(', ')}`);
+    console.log('Usage: nammy theme <name>');
+    return;
+  }
+  if (setTheme(sub)) {
+    console.log(`Theme set to '${sub}'.`);
+  } else {
+    console.error(`Theme '${sub}' not found. Available: ${THEME_NAMES.join(', ')}`);
+    process.exitCode = 1;
+  }
 }

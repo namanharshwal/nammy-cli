@@ -1,11 +1,11 @@
 /**
  * Interactive chat REPL for nammy-cli.
- * Reads user input line by line, runs the agent loop, prints results.
- * Supports streaming, commands (/help, /clear, /model, /session, /memory), and subagents.
+ * Rich terminal UI with themes, markdown rendering, and full command support.
  */
 
 import { createInterface } from 'node:readline';
-import { Spinner, c, confirm, printTable } from './index.js';
+import { Spinner, confirm, printTable } from './index.js';
+import { t, tc, separator, renderMarkdown, setTheme, getThemeName, THEME_NAMES, THEMES } from '../themes/index.js';
 import { AgentLoop } from '../agent/loop.js';
 import { SubagentManager } from '../agent/subagent.js';
 import { saveSession, loadSession, listSessions, clearSessions } from '../session/store.js';
@@ -36,162 +36,310 @@ export async function startChat({
   const rl = createInterface({
     input: process.stdin,
     output: process.stdout,
-    prompt: 'nammy> ',
+    prompt: '',
+    terminal: true,
   });
 
   const subagentManager = new SubagentManager({
-    provider,
-    modelInfo,
-    session,
-    mcpManager,
-    memory,
-    confirmCallback,
+    provider, modelInfo, session, mcpManager, memory, confirmCallback,
   });
 
-  console.log(`${c('nammy chat', 'bold')} — model: ${c(modelInfo.name, 'cyan')} (${modelInfo.endpoint})`);
-  console.log(`Type your task and press Enter. Commands: /help, /clear, /model, /session, /memory, /exit\n`);
+  const projectInstructions = loadProjectInstructions(session.workdir);
 
-  rl.prompt();
+  // ---- Header ----
+  console.log('');
+  console.log(t('  ⚡ nammy-cli', 'header'));
+  console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}`, 'dim'));
+  if (projectInstructions) console.log(t(`  📄 Project instructions loaded (NAMMY.md)`, 'dim'));
+  console.log(t('  ' + separator(), 'border'));
+  console.log('');
+  console.log(t(`  Type a task, or /help for commands. /exit to quit.`, 'dim'));
+  console.log('');
+
+  const prompt = () => {
+    rl.setPrompt(t(`  ${tc('promptSymbol')} `, 'prompt'));
+    rl.prompt();
+  };
+  prompt();
 
   rl.on('line', async (line) => {
     const input = line.trim();
-    if (!input) { rl.prompt(); return; }
+    if (!input) { prompt(); return; }
 
-    // Commands
-    if (input === '/exit' || input === '/quit' || input === '.exit') {
-      rl.close();
-      return;
-    }
-    if (input === '/help' || input === '/h') {
-      printHelp();
-      rl.prompt();
-      return;
-    }
-    if (input === '/clear') {
-      session.history = [];
-      saveSessionFn(session);
-      console.log(`${c('Session cleared.', 'green')}\n`);
-      rl.prompt();
-      return;
-    }
-    if (input.startsWith('/model ')) {
-      const newModel = input.slice(7).trim();
-      console.log(`${c('Model switching:', 'cyan')} Use: nammy model use <name>\n`);
-      rl.prompt();
-      return;
-    }
-    if (input.startsWith('/session ')) {
-      const sub = input.slice(9).trim().split(' ');
-      if (sub[0] === 'list') {
-        const sessions = listSessions();
-        printTable(['ID', 'Messages', 'Created'], sessions.map(s => [s.id, s.messageCount, s.createdAt]));
-      } else if (sub[0] === 'clear') {
-        clearSessions();
-        console.log(`${c('All sessions cleared.', 'green')}\n`);
-      } else if (sub[0] === 'switch' && sub[1]) {
-        const loaded = loadSession(sub[1]);
-        if (loaded) {
-          Object.assign(session, loaded);
-          console.log(`${c(`Switched to session ${sub[1]}`, 'green')}\n`);
-        } else {
-          console.log(`${c(`Session ${sub[1]} not found.`, 'red')}\n`);
-        }
-      }
-      rl.prompt();
-      return;
-    }
-    if (input.startsWith('/memory ')) {
-      const sub = input.slice(8).trim().split(' ');
-      if (sub[0] === 'list') {
-        const facts = memory.list();
-        printTable(['Key', 'Value'], facts.map(f => [f.key, String(f.value).slice(0, 60)]));
-      } else if (sub[0] === 'get' && sub[1]) {
-        const v = memory.get(sub[1]);
-        console.log(v ? `${c(`${sub[1]}:`, 'cyan')} ${v.value}` : `Memory key '${sub[1]}' not found.\n`);
-      } else if (sub[0] === 'set' && sub[1] && sub[2]) {
-        memory.set(sub[1], sub[2]);
-        console.log(`${c(`Memory set: ${sub[1]} = ${sub[2]}`, 'green')}\n`);
-      } else if (sub[0] === 'clear') {
-        memory.clear();
-        console.log(`${c('Memory cleared.', 'green')}\n`);
-      }
-      rl.prompt();
-      return;
-    }
-    if (input.startsWith('/subagent ')) {
-      const parts = input.slice(10).trim().split(' ');
-      const name = parts[0];
-      const prompt = parts.slice(1).join(' ');
-      if (!name || !prompt) {
-        console.log(`${c('Usage: /subagent <name> <prompt>', 'red')}\n`);
-        rl.prompt();
-        return;
-      }
-      const spinner = new Spinner(`subagent ${name} working...`);
-      spinner.start();
-      try {
-        const result = await subagentManager.spawn(name, prompt);
-        spinner.stop();
-        console.log(`${c(`Subagent ${name} result:`, 'green')}\n${result.text}\n`);
-      } catch (err) {
-        spinner.stop();
-        console.error(`${c(`Subagent error: ${err.message}`, 'red')}\n`);
-      }
-      rl.prompt();
+    // ---- Slash commands ----
+    if (input.startsWith('/')) {
+      await handleCommand(input, { provider, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl });
+      prompt();
       return;
     }
 
-    // Regular task — run agent loop
+    // ---- Regular task ----
     chatDb.addUserMessage(input);
-    const spinner = new Spinner('thinking...');
+    const spinner = new Spinner(t('  thinking…', 'spinner'));
     spinner.start();
 
     try {
-      const { text, done, iterations } = await new AgentLoop({
-        provider,
-        modelInfo,
-        session,
+      const result = await new AgentLoop({
+        provider, modelInfo, session,
         maxIterations: session.maxIterations,
-        stream,
-        mcpManager,
-        memory,
-        confirmCallback,
+        stream, mcpManager, memory, confirmCallback,
       }).run(input);
+
       spinner.stop();
-      console.log(`\n${text}\n`);
-      if (!done) console.log(`(stopped after ${iterations} iterations)\n`);
-      chatDb.addAssistantMessage(text);
+
+      // Render response
+      const rendered = renderMarkdown(result.text || '(no response)');
+      console.log('');
+      console.log(t(`  🤖 nammy`, 'assistantName'));
+      console.log(t('  ' + separator(60), 'border'));
+      const indented = rendered.split('\n').map(l => `  ${l}`).join('\n');
+      console.log(indented);
+      console.log(t('  ' + separator(60), 'border'));
+
+      // Show metadata
+      const meta = [];
+      if (result.iterations > 1) meta.push(`${result.iterations} iterations`);
+      if (result.usage) meta.push(`${result.usage.totalTokens || result.usage.total_tokens || '?'} tokens`);
+      if (!done(result)) meta.push(`incomplete`);
+      if (meta.length) console.log(t(`  ${meta.join(' · ')}`, 'dim'));
+      console.log('');
+
+      chatDb.addAssistantMessage(result.text, {
+        toolCalls: session.history?.filter(m => m.role === 'assistant' && m.toolCalls).slice(-1)[0]?.toolCalls || [],
+        usage: result.usage,
+        finishReason: result.finishReason,
+        model: modelInfo.model,
+      });
       saveSessionFn(session);
     } catch (err) {
       spinner.stop();
       chatDb.addErrorMessage(err.message);
-      console.error(`\n${c('Error: ' + err.message, 'red')}\n`);
+      console.log('');
+      console.log(t(`  ❌ Error: ${err.message}`, 'error'));
+      console.log('');
     }
 
-    rl.prompt();
+    prompt();
   });
 
   rl.on('close', () => {
-    console.log(`\n${c('Goodbye!', 'bold')}`);
+    console.log('');
+    console.log(t('  ⚡ nammy-cli — goodbye!', 'accent'));
     process.exit(0);
   });
 }
 
+function done(result) {
+  return result.done !== false;
+}
+
+// ---- Command handler ----
+async function handleCommand(input, ctx) {
+  const { provider, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl } = ctx;
+  const parts = input.split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+  const args = parts.slice(1);
+
+  switch (cmd) {
+    case '/exit':
+    case '/quit':
+    case '/q':
+    case '.exit':
+      rl.close();
+      return;
+
+    case '/help':
+    case '/h':
+      printHelp();
+      return;
+
+    case '/clear': {
+      session.history = [];
+      saveSessionFn(session);
+      console.log(t('  ✓ Conversation cleared.', 'success'));
+      return;
+    }
+
+    case '/model': {
+      if (args.length === 0) {
+        console.log(t(`  📌 Current model: ${modelInfo.name}`, 'info'));
+        console.log(t(`     Provider: ${modelInfo.provider}`, 'dim'));
+        console.log(t(`     Endpoint: ${modelInfo.endpoint}`, 'dim'));
+        console.log(t(`     Model ID: ${modelInfo.model}`, 'dim'));
+        console.log(t(`     Key env: ${modelInfo.apiKeyEnv}`, 'dim'));
+        console.log(t(`     Switch: ${tc('highlight')}nammy model use <name>${t('', 'reset')}${t(' or /models', 'dim')}`.replace(/\$\{tc\('highlight'\)\}/g, tc('highlight')).replace(/\$\{t\('', 'reset'\)\}/g, ''), 'dim'));
+        return;
+      }
+      console.log(t('  ℹ Use: nammy model use <name> (outside chat) to switch models.', 'info'));
+      return;
+    }
+
+    case '/models': {
+      const { listModels, loadConfig } = await import('../config.js');
+      const config = loadConfig();
+      const models = listModels(config);
+      if (models.length === 0) {
+        console.log(t('  No models configured.', 'dim'));
+        return;
+      }
+      console.log(t('  📌 Configured models:', 'info'));
+      for (const m of models) {
+        const mark = m.isDefault ? t(' (default)', 'success') : '';
+        console.log(t(`    ${m.name} — ${m.provider} — ${m.model}${mark}`, 'dim'));
+      }
+      return;
+    }
+
+    case '/memory': {
+      if (args.length === 0 || args[0] === 'list') {
+        const facts = memory.list();
+        if (facts.length === 0) { console.log(t('  No memory facts saved.', 'dim')); return; }
+        console.log(t('  🧠 Memory:', 'info'));
+        for (const f of facts) console.log(t(`    ${f.key}: ${String(f.value).slice(0, 60)}`, 'dim'));
+        return;
+      }
+      if (args[0] === 'get' && args[1]) {
+        const v = memory.get(args[1]);
+        console.log(v ? t(`  ${args[1]}: ${v.value}`, 'info') : t(`  '${args[1]}' not found.`, 'dim'));
+        return;
+      }
+      if (args[0] === 'set' && args[1] && args[2]) {
+        memory.set(args[1], args.slice(2).join(' '));
+        console.log(t(`  ✓ Memory set: ${args[1]}`, 'success'));
+        return;
+      }
+      if (args[0] === 'clear') {
+        memory.clear();
+        console.log(t('  ✓ Memory cleared.', 'success'));
+        return;
+      }
+      console.log(t('  Usage: /memory [list|get <key>|set <key> <value>|clear]', 'dim'));
+      return;
+    }
+
+    case '/session': {
+      const { listSessions, clearSessions, loadSession } = await import('../session/store.js');
+      if (args.length === 0 || args[0] === 'list') {
+        const sessions = listSessions();
+        if (sessions.length === 0) { console.log(t('  No sessions saved.', 'dim')); return; }
+        printTable(['ID', 'Messages', 'Created'], sessions.map(s => [s.id, s.messageCount, s.createdAt]));
+        return;
+      }
+      if (args[0] === 'clear') {
+        clearSessions();
+        console.log(t('  ✓ All sessions cleared.', 'success'));
+        return;
+      }
+      if (args[0] === 'switch' && args[1]) {
+        const loaded = loadSession(args[1]);
+        if (loaded) {
+          Object.assign(session, loaded);
+          console.log(t(`  ✓ Switched to session ${args[1]}`, 'success'));
+        } else {
+          console.log(t(`  ✗ Session ${args[1]} not found.`, 'error'));
+        }
+        return;
+      }
+      console.log(t('  Usage: /session [list|clear|switch <id>]', 'dim'));
+      return;
+    }
+
+    case '/theme': {
+      const { setTheme, THEME_NAMES, THEMES } = await import('../themes/index.js');
+      if (args.length === 0) {
+        console.log(t(`  🎨 Current theme: ${getThemeName()}`, 'info'));
+        console.log(t(`  Available: ${THEME_NAMES.join(', ')}`, 'dim'));
+        console.log(t(`  Usage: /theme <name>`, 'dim'));
+        return;
+      }
+      const themeName = args[0].toLowerCase();
+      if (setTheme(themeName)) {
+        console.log(t(`  ✓ Theme set to '${themeName}'`, 'success'));
+      } else {
+        console.log(t(`  ✗ Theme '${themeName}' not found. Available: ${THEME_NAMES.join(', ')}`, 'error'));
+      }
+      return;
+    }
+
+    case '/tools': {
+      const { getToolNames } = await import('../tools/registry.js');
+      const names = getToolNames();
+      console.log(t(`  🔧 ${names.length} tools available:`, 'info'));
+      console.log(t(`    ${names.join(', ')}`, 'dim'));
+      return;
+    }
+
+    case '/subagent': {
+      const name = args[0];
+      const prompt = args.slice(1).join(' ');
+      if (!name || !prompt) {
+        console.log(t('  Usage: /subagent <name> <prompt>', 'dim'));
+        return;
+      }
+      const spinner = new Spinner(t(`  ⚡ subagent ${name} working…`, 'spinner'));
+      spinner.start();
+      try {
+        const result = await subagentManager.spawn(name, prompt);
+        spinner.stop();
+        console.log(t(`  ⚡ Subagent ${name}:`, 'accent'));
+        console.log(renderMarkdown(result.text));
+      } catch (err) {
+        spinner.stop();
+        console.log(t(`  ❌ Subagent error: ${err.message}`, 'error'));
+      }
+      return;
+    }
+
+    case '/stats': {
+      const stats = chatDb.getStats();
+      console.log(t('  📊 Database stats:', 'info'));
+      console.log(t(`    Conversations: ${stats.conversations}`, 'dim'));
+      console.log(t(`    Messages: ${stats.totalMessages}`, 'dim'));
+      console.log(t(`    Tool calls: ${stats.totalToolCalls}`, 'dim'));
+      console.log(t(`    Tokens used: ${stats.totalTokens}`, 'dim'));
+      return;
+    }
+
+    case '/export': {
+      const format = args[0] || 'markdown';
+      const result = chatDb.exportAll(format);
+      if (format === 'json') {
+        console.log(JSON.stringify(result.data, null, 2));
+      } else {
+        console.log(result.data);
+      }
+      return;
+    }
+
+    default:
+      console.log(t(`  Unknown command: ${cmd}`, 'error'));
+      console.log(t(`  Type /help for available commands.`, 'dim'));
+      return;
+  }
+}
+
 function printHelp() {
-  console.log(`
-${c('nammy chat commands:', 'bold')}
-  exit / quit          — Leave the chat
-  /clear               — Clear conversation history
-  /model <name>        — Show model info (use nammy model use to change)
-  /session list        — List saved sessions
-  /session clear       — Clear all sessions
-  /session switch <id> — Switch to a session
-  /memory list         — List persistent memory facts
-  /memory get <key>    — Get a memory fact
-  /memory set <k> <v>  — Set a memory fact
-  /memory clear        — Clear all memory
-  /subagent <name> <prompt> — Spawn a subagent for a task
-  /help                — Show this help
-Just type any task in plain English and nammy will plan, use tools, and iterate to complete it.
-`);
+  console.log('');
+  console.log(t('  ⚡ nammy chat commands:', 'header'));
+  console.log('');
+  const rows = [
+    ['/exit, /q', 'Leave the chat'],
+    ['/help, /h', 'Show this help'],
+    ['/clear', 'Clear conversation history'],
+    ['/model', 'Show current model info'],
+    ['/models', 'List all configured models'],
+    ['/memory [list|get|set|clear]', 'Manage persistent memory'],
+    ['/session [list|clear|switch]', 'Manage sessions'],
+    ['/theme [name]', 'Switch color theme'],
+    ['/tools', 'List all available tools'],
+    ['/stats', 'Show database statistics'],
+    ['/export [json|markdown]', 'Export conversation history'],
+    ['/subagent <name> <task>', 'Spawn a subagent'],
+  ];
+  for (const [cmd, desc] of rows) {
+    console.log(t(`    ${cmd.padEnd(30)}`, 'highlight') + t(desc, 'dim'));
+  }
+  console.log('');
+  console.log(t('  Type any task in plain English — nammy will plan, use tools, and iterate.', 'dim'));
+  console.log('');
 }
