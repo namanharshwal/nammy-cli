@@ -290,6 +290,93 @@ async function handleCommand(input, ctx) {
       return;
     }
 
+    case '/nvidia-api':
+    case '/api-models': {
+      const action = args[0];
+      const apiKey = process.env[modelInfo.apiKeyEnv];
+      if (!apiKey) {
+        console.log(t(`  ❌ API key not found. Set: set ${modelInfo.apiKeyEnv}=your-key`, 'error'));
+        return;
+      }
+      const endpoint = modelInfo.endpoint.replace(/\/$/, '');
+
+      // List available models from the provider's API
+      if (!action || action === 'list') {
+        const spinner = new Spinner(t('  Fetching available models…', 'spinner'));
+        spinner.start();
+        try {
+          const res = await fetch(`${endpoint}/models`, {
+            headers: { 'Authorization': `Bearer ${apiKey}` },
+          });
+          const data = await res.json();
+          spinner.stop();
+          if (!data.data || data.data.length === 0) {
+            console.log(t('  No models available.', 'dim'));
+            return;
+          }
+          console.log(t(`  📋 Available models on ${modelInfo.name}:`, 'info'));
+          console.log('');
+          data.data.forEach((m, i) => {
+            console.log(t(`    ${i + 1}. ${m.id}`, 'highlight'));
+            if (m.context_window) console.log(t(`       context: ${m.context_window} tokens`, 'dim'));
+            if (m.owned_by) console.log(t(`       owned by: ${m.owned_by}`, 'dim'));
+          });
+          console.log('');
+          console.log(t(`  To switch: /nvidia-api use <model-name>`, 'dim'));
+          console.log(t(`  Example: /nvidia-api use ${data.data[0]?.id || 'model-name'}`, 'dim'));
+        } catch (err) {
+          spinner.stop();
+          console.log(t(`  ❌ Failed to fetch models: ${err.message}`, 'error'));
+        }
+        return;
+      }
+
+      // Switch to a specific model
+      if (action === 'use' && args[1]) {
+        const newModel = args.slice(1).join(' ');
+        const spinner = new Spinner(t(`  Switching to ${newModel}…`, 'spinner'));
+        spinner.start();
+        try {
+          // Verify the model exists by making a test call
+          const testRes = await fetch(`${endpoint}/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+            body: JSON.stringify({
+              model: newModel,
+              messages: [{ role: 'user', content: 'hi' }],
+              max_tokens: 5,
+            }),
+          });
+          spinner.stop();
+          if (testRes.status === 200) {
+            // Update config file
+            const { loadConfig, saveConfig } = await import('../config.js');
+            const cfg = loadConfig();
+            if (cfg.models[modelInfo.name]) {
+              cfg.models[modelInfo.name].model = newModel;
+              saveConfig(cfg);
+            }
+            // Update current session
+            modelInfo.model = newModel;
+            console.log(t(`  ✓ Switched to model: ${newModel}`, 'success'));
+            console.log(t(`  ✓ Config updated. Start a new chat to use the new model.`, 'dim'));
+          } else {
+            const errText = await testRes.text().catch(() => '');
+            console.log(t(`  ✗ Model '${newModel}' not available (HTTP ${testRes.status})`, 'error'));
+            if (errText) console.log(t(`  ${errText.slice(0, 200)}`, 'dim'));
+            console.log(t(`  Tip: /nvidia-api list to see available models`, 'dim'));
+          }
+        } catch (err) {
+          spinner.stop();
+          console.log(t(`  ❌ Error: ${err.message}`, 'error'));
+        }
+        return;
+      }
+
+      console.log(t('  Usage: /nvidia-api [list|use <model-name>]', 'dim'));
+      return;
+    }
+
     case '/stats': {
       const stats = chatDb.getStats();
       console.log(t('  📊 Database stats:', 'info'));
@@ -332,6 +419,10 @@ function printHelp() {
     ['/session [list|clear|switch]', 'Manage sessions'],
     ['/theme [name]', 'Switch color theme'],
     ['/tools', 'List all available tools'],
+    ['/stats', 'Show database statistics'],
+    ['/export [json|markdown]', 'Export conversation history'],
+    ['/nvidia-api list', 'List available models on NVIDIA NIM'],
+    ['/nvidia-api use <model>', 'Switch to a different NVIDIA model'],
     ['/stats', 'Show database statistics'],
     ['/export [json|markdown]', 'Export conversation history'],
     ['/subagent <name> <task>', 'Spawn a subagent'],

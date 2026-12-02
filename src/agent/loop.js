@@ -101,7 +101,7 @@ export class AgentLoop {
     if (!result.toolCalls || result.toolCalls.length === 0) {
       const text = result.text || '(no response)';
       messages.push({ role: 'assistant', content: text });
-      session.history = messages;
+      this.session.history = messages;
 
       // Record assistant response with FULL data in database
       try {
