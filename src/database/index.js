@@ -1,18 +1,24 @@
 /**
  * nammy-cli Local Database
- * Structured, auto-saving, searchable database for all conversations,
- * messages, tool calls, and metadata. Zero dependencies — pure JSON.
+ * Unlimited, structured, auto-saving database for ALL conversations.
+ *
+ * Saves EVERYTHING with NO truncation:
+ *   - Every user message (full content)
+ *   - Every assistant response (full content + reasoning_content)
+ *   - Every tool call (full input + full result + duration)
+ *   - Token usage per message (input, output, reasoning, total)
+ *   - Model metadata (model, provider, endpoint per conversation)
+ *   - Error messages
  *
  * Layout under ~/.nammy-cli/database/:
- *   index.json           — conversation index (fast lookup)
- *   conv/<id>.json       — full conversation with all messages
- *   tools/<id>.json      — tool call log for each conversation
+ *   index.json       — conversation index for fast lookup
+ *   conv/<id>.json   — full conversation with all messages (unlimited size)
+ *   tools/<id>.json  — complete tool call log (unlimited size)
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 
 const DB_DIR = join(homedir(), '.nammy-cli', 'database');
 const CONV_DIR = join(DB_DIR, 'conv');
@@ -51,6 +57,7 @@ export class ChatDatabase {
       updatedAt: new Date().toISOString(),
       messageCount: 0,
       toolCallCount: 0,
+      totalTokensUsed: 0,
       messages: [],
     };
     this._saveIndex();
@@ -70,7 +77,26 @@ export class ChatDatabase {
     }
   }
 
-  // ---- Message recording ----
+  /** Resume: returns the message history ready to inject into AgentLoop */
+  resumeConversation(id) {
+    const conv = this.loadConversation(id);
+    if (!conv) return null;
+    // Rebuild the message history for the agent loop
+    const history = [];
+    for (const m of conv.messages) {
+      if (m.role === 'user') {
+        history.push({ role: 'user', content: m.content });
+      } else if (m.role === 'assistant') {
+        history.push({ role: 'assistant', content: m.content });
+        if (m.toolCalls && m.toolCalls.length > 0) {
+          history[history.length - 1].toolCalls = m.toolCalls;
+        }
+      }
+    }
+    return { conv, history };
+  }
+
+  // ---- Message recording (NO truncation, save EVERYTHING) ----
 
   addUserMessage(content) {
     if (!this.currentConv) return;
@@ -81,21 +107,38 @@ export class ChatDatabase {
     });
     this.currentConv.messageCount++;
     this.currentConv.updatedAt = new Date().toISOString();
-    // Auto-title from first user message
     if (this.currentConv.messageCount === 1 && this.currentConv.title === 'New conversation') {
-      this.currentConv.title = content.slice(0, 80) + (content.length > 80 ? '…' : '');
+      this.currentConv.title = content.slice(0, 120) + (content.length > 120 ? '…' : '');
     }
     this._saveAll();
   }
 
-  addAssistantMessage(content, toolCalls = []) {
+  addAssistantMessage(content, { toolCalls = [], usage = null, reasoningContent = null, finishReason = null, model = null } = {}) {
     if (!this.currentConv) return;
-    this.currentConv.messages.push({
+    const msg = {
       role: 'assistant',
       content,
-      toolCalls: toolCalls.map(tc => ({ name: tc.name, input: tc.input })),
       timestamp: new Date().toISOString(),
-    });
+    };
+    // Save full tool calls (no truncation)
+    if (toolCalls.length > 0) {
+      msg.toolCalls = toolCalls.map(tc => ({ name: tc.name, input: tc.input }));
+    }
+    // Save reasoning content (NVIDIA NIM, Claude thinking, etc.)
+    if (reasoningContent) {
+      msg.reasoningContent = reasoningContent;
+    }
+    // Save token usage
+    if (usage) {
+      msg.usage = usage;
+      if (usage.totalTokens) {
+        this.currentConv.totalTokensUsed = (this.currentConv.totalTokensUsed || 0) + usage.totalTokens;
+      }
+    }
+    if (finishReason) msg.finishReason = finishReason;
+    if (model) msg.model = model;
+
+    this.currentConv.messages.push(msg);
     this.currentConv.messageCount++;
     this.currentConv.updatedAt = new Date().toISOString();
     this._saveAll();
@@ -103,10 +146,11 @@ export class ChatDatabase {
 
   addToolCall(toolName, input, result, durationMs = 0) {
     if (!this.currentConv) return;
+    // NO truncation — save the FULL input and result
     const entry = {
       tool: toolName,
-      input: JSON.stringify(input).slice(0, 2000),
-      result: JSON.stringify(result).slice(0, 5000),
+      input,
+      result,
       durationMs,
       timestamp: new Date().toISOString(),
     };
@@ -135,16 +179,11 @@ export class ChatDatabase {
     const index = this.listConversations();
     const q = query.toLowerCase();
     const matches = index.filter(c =>
-      c.title.toLowerCase().includes(q) ||
-      c.model.toLowerCase().includes(q) ||
-      c.provider.toLowerCase().includes(q)
+      (c.title || '').toLowerCase().includes(q) ||
+      (c.model || '').toLowerCase().includes(q) ||
+      (c.provider || '').toLowerCase().includes(q)
     );
-    // Also search message content in full conversations
-    const fullMatches = [];
-    for (const c of matches) {
-      fullMatches.push(c);
-    }
-    // Deep search: check message contents in conversation files
+    const fullMatches = [...matches];
     for (const c of index) {
       if (fullMatches.some(m => m.id === c.id)) continue;
       const conv = this.getConversation(c.id);
@@ -188,9 +227,7 @@ export class ChatDatabase {
   deleteAll() {
     for (const dir of [CONV_DIR, TOOL_DIR]) {
       if (!existsSync(dir)) continue;
-      for (const f of readdirSync(dir)) {
-        rmSync(join(dir, f));
-      }
+      for (const f of readdirSync(dir)) rmSync(join(dir, f));
     }
     writeFileSync(INDEX_FILE, '[]', { mode: 0o600 });
   }
@@ -209,10 +246,18 @@ export class ChatDatabase {
         md += `## ${conv.title}\n`;
         md += `- **Model:** ${conv.model} | **Provider:** ${conv.provider}\n`;
         md += `- **Date:** ${conv.createdAt}\n`;
-        md += `- **Messages:** ${conv.messageCount} | **Tool calls:** ${conv.toolCallCount}\n\n`;
+        md += `- **Messages:** ${conv.messageCount} | **Tool calls:** ${conv.toolCallCount} | **Tokens:** ${conv.totalTokensUsed || 0}\n\n`;
         for (const m of conv.messages) {
-          const icon = m.role === 'user' ? '👤' : m.role === 'assistant' ? '🤖' : '⚠️';
-          md += `### ${icon} ${m.role}\n${m.content}\n\n`;
+          const icon = m.role === 'user' ? '👤' : m.role === 'assistant' ? '🤖' : m.role === 'error' ? '⚠️' : '🔧';
+          md += `### ${icon} ${m.role} — ${m.timestamp}\n`;
+          if (m.reasoningContent) md += `<details><summary>Reasoning</summary>\n\n${m.reasoningContent}\n\n</details>\n\n`;
+          md += `${m.content}\n\n`;
+          if (m.toolCalls && m.toolCalls.length > 0) {
+            md += `**Tools used:** ${m.toolCalls.map(t => t.name).join(', ')}\n\n`;
+          }
+          if (m.usage) {
+            md += `**Tokens:** ${JSON.stringify(m.usage)}\n\n`;
+          }
         }
         md += '---\n\n';
       }
@@ -227,10 +272,12 @@ export class ChatDatabase {
     const index = this.listConversations();
     const totalMessages = index.reduce((sum, c) => sum + (c.messageCount || 0), 0);
     const totalToolCalls = index.reduce((sum, c) => sum + (c.toolCallCount || 0), 0);
+    const totalTokens = index.reduce((sum, c) => sum + (c.totalTokensUsed || 0), 0);
     return {
       conversations: index.length,
       totalMessages,
       totalToolCalls,
+      totalTokens,
       oldest: index.length > 0 ? index[index.length - 1].createdAt : null,
       newest: index.length > 0 ? index[0].createdAt : null,
     };
@@ -260,6 +307,7 @@ export class ChatDatabase {
       updatedAt: this.currentConv.updatedAt,
       messageCount: this.currentConv.messageCount,
       toolCallCount: this.currentConv.toolCallCount || 0,
+      totalTokensUsed: this.currentConv.totalTokensUsed || 0,
     };
     const idx = index.findIndex(c => c.id === entry.id);
     if (idx >= 0) index[idx] = entry;

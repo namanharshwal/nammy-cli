@@ -97,13 +97,25 @@ export class AgentLoop {
         maxTokens: 4096,
       });
 
-      // If plain text response, we're done
-      if (!result.toolCalls || result.toolCalls.length === 0) {
-        const text = result.text || '(no response)';
-        messages.push({ role: 'assistant', content: text });
-        this.session.history = messages;
-        return { text, done: true, iterations: iter + 1 };
-      }
+    // If plain text response, we're done
+    if (!result.toolCalls || result.toolCalls.length === 0) {
+      const text = result.text || '(no response)';
+      messages.push({ role: 'assistant', content: text });
+      session.history = messages;
+
+      // Record assistant response with FULL data in database
+      try {
+        this.chatDb.addAssistantMessage(text, {
+          toolCalls: [],
+          usage: result.usage,
+          reasoningContent: result.reasoningContent || null,
+          finishReason: result.finishReason,
+          model: this.modelInfo.model,
+        });
+      } catch { /* don't fail if db write fails */ }
+
+      return { text, done: true, iterations: iter + 1, usage: result.usage };
+    }
 
       // Model wants to call tools — limit per turn
       const toolCalls = result.toolCalls.slice(0, this.maxToolCallsPerTurn);

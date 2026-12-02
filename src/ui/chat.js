@@ -21,19 +21,22 @@ export async function startChat({
   memory,
   confirmCallback,
   stream = false,
+  chatDb = null,
 }) {
+  if (!chatDb) chatDb = new ChatDatabase();
+  if (!chatDb.currentConv) {
+    chatDb.startConversation({
+      model: modelInfo.model,
+      provider: modelInfo.provider,
+      endpoint: modelInfo.endpoint,
+      workdir: session.workdir,
+    });
+  }
+
   const rl = createInterface({
     input: process.stdin,
     output: process.stdout,
     prompt: 'nammy> ',
-  });
-
-  const chatDb = new ChatDatabase();
-  chatDb.startConversation({
-    model: modelInfo.model,
-    provider: modelInfo.provider,
-    endpoint: modelInfo.endpoint,
-    workdir: session.workdir,
   });
 
   const subagentManager = new SubagentManager({

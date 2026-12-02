@@ -63,6 +63,8 @@ export class OpenAICompatibleProvider extends BaseProvider {
       toolCalls,
       finishReason: choice.finish_reason || 'stop',
       usage: data.usage || null,
+      reasoningContent: message.reasoning_content || message.reasoning || null,
+      model: data.model || this.model,
     };
   }
 }

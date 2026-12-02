@@ -177,7 +177,13 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
 
   // --- chat ---
   if (cmd === 'chat') {
-    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback);
+    const resumeIdx = args.indexOf('--resume');
+    let resumeId = null;
+    if (resumeIdx !== -1 && args[resumeIdx + 1]) {
+      resumeId = args[resumeIdx + 1];
+      args.splice(resumeIdx, 2);
+    }
+    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId);
   }
 
   // --- single-shot prompt ---
@@ -779,18 +785,33 @@ function handleScaffoldCommand(args) {
 // ============================================================================
 // CHAT
 // ============================================================================
-async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback) {
+async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);
   const workdir = getWorkdir(config);
   const projectInstructions = loadProjectInstructions(workdir);
   const session = AgentLoop.createSession(workdir, config.maxIterations, projectInstructions);
+
+  // Resume a previous conversation if requested
+  let chatDb = new ChatDatabase();
+  if (resumeId) {
+    const resumed = chatDb.resumeConversation(resumeId);
+    if (resumed) {
+      session.history = resumed.history;
+      console.log(`${c(`Resumed conversation: ${resumed.conv.title}`, 'green')} (${resumed.conv.messageCount} messages)`);
+    } else {
+      console.error(`${c(`Conversation '${resumeId}' not found.`, 'red')}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   try {
     await startChat({
       provider, modelInfo, session,
       saveSessionFn: (s) => saveSession(s),
-      mcpManager, memory, confirmCallback, stream,
+      mcpManager, memory, confirmCallback, stream, chatDb,
     });
   } catch (err) {
     console.error(`${c(`Chat error: ${err.message}`, 'red')}`);
