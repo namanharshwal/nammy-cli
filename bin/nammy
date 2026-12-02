@@ -47,7 +47,7 @@ ${NAMMY_LOGO}
     ${'\u001b[38;5;255m'}  nammy "prompt"${'\u001b[0m'}                  Single-shot agentic task
     ${'\u001b[38;5;255m'}  nammy chat --stream         ${'\u001b[0m'}Interactive agent session
     ${'\u001b[38;5;255m'}  nammy --model <name> "prompt"${'\u001b[0m'} Use a specific model
-    ${'\u001b[38;5;255m'}  nammy model set <name> <endpoint> <model> <apiKeyEnv} Add or update a model
+    ${'\u001b[38;5;255m'}  nammy model set <name> <endpoint> <model> <apiKeyEnv>${'\u001b[0m'} Add or update a model
     ${'\u001b[38;5;255m'}  nammy model list             ${'\u001b[0m'}List configured models
 
   For more info: https://github.com/namanharshwal/nammy-cli
