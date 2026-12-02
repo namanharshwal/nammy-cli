@@ -6,77 +6,49 @@ const pkg = require('../package.json');
 
 const [, , ...argv] = process.argv;
 
+const NAMMY_LOGO = `
+  ${'\u001b[38;5;45m'}██████╗ ███████╗██████╗  ██████╗ ██████╗ ██████╗ ███████╗${'\u001b[0m'}
+${'\u001b[38;5;45m'}██╔══██╗██╔════╝██╔══██╗██╔════╝██╔════╝██╔════╝██╔════╝${'\u001b[0m'}
+${'\u001b[38;5;87m'}██████╔╝███████╗███████║██║     ██████╗ ██████╗ ███████╗${'\u001b[0m'}
+${'\u001b[38;5;129m'}██╔══██╗██╔════╝██╔════╝██║     ██╔════╝██╔════╝      ╚════╝${'\u001b[0m'}
+${'\u001b[38;5;135m'}██████╔╝███████╗███████╗██████╗ ██████╗ ██████╗ ███████╗${'\u001b[0m'}
+${'\u001b[38;5;183m'}╚═════╝ ╚══════╝╚══════╝╚═════╝╚═════╝╚══════╝${'\u001b[0m'}
+
+    ${'\u001b[38;5;135m'}╭─────────────────────────────────────────────────────────╮${'\u001b[0m'}
+    ${'\u001b[38;5;135m'}│${'\u001b[0m'}   ${'\u001b[1m'}${'\u001b[38;5;135m'}N${'\u001b[0m'}${'\u001b[38;5;135m'}ammy-CLI  ┃${'\u001b[0m'}
+    ${'\u001b[38;5;135m'}│${'\u001b[0m'}   ${'\u001b[1m'}${'\u001b[38;5;135m'}N${'\u001b[0m'}${'\u001b[38;5;135m'} - Agentic Terminal CLI${'\u001b[0m'}
+    ${'\u001b[38;5;135m'}╰─────────────────────────────────────────────────────────╯${'\u001b[0m'}
+`;
+
 function showHelp() {
   console.log(`
-nammy-cli ${pkg.version} — Complete Agentic Terminal CLI
+${NAMMY_LOGO}
 
-USAGE
-  nammy [options] [prompt]
-  nammy chat
-  nammy model <list|set|use|remove> [args...]
-  nammy provider <list|add|remove> [args...]
-  nammy config <get|set|unset|profile|export|import> [args...]
-  nammy session <new|list|switch|clear> [args...]
-  nammy memory <set|get|list|clear> [args...]
-  nammy plugin <list|install|uninstall|enable|disable> [args...]
-  nammy mcp <list|add|remove|connect> [args...]
-  nammy git <status|diff|log|branch|commit|push|pull|add|checkout> [args...]
-  nammy pkg <install|uninstall|list|outdated|update> [args...]
-  nammy docker <ps|images|build|run|stop|rm|pull|push> [args...]
-  nammy db <query|list|connect|disconnect> [args...]
-  nammy ssh <connect|exec|list|disconnect> [args...]
-  nammy github <repos|issues|prs|create-issue|create-pr> [args...]
-  nammy lint <file|dir> [args...]
-  nammy test <dir|file> [args...]
-  nammy build <dir|file> [args...]
-  nammy deploy <target> [args...]
-  nammy monitor <target> [args...]
-  nammy server [port]                          Start nammy API server
-  nammy web                                    Open web UI
-  nammy update                                 Check for updates
-  nammy shell-integration                      Install shell integration
-  nammy --version
-  nammy --help
+  ${'\u001b[38;5;255m'}USAGE${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  nammy [options] [prompt]${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  nammy chat                              ${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  nammy --version${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  nammy --help${'\u001b[0m'}
 
-MODEL PROVIDERS
-  openai-compatible  NVIDIA build, OpenAI API, any OpenAI-compatible proxy
-  anthropic          Claude via Anthropic Messages API
-  gemini             Google Gemini via Generative Language API
+  ${'\u001b[38;5;135m'}MODEL PROVIDERS${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  openai-compatible${'\u001b[0m'}  NVIDIA build, OpenAI API, any OpenAI-compatible proxy
+    ${'\u001b[38;5;255m'}  anthropic${'\u001b[0m'}          Claude via Anthropic Messages API
+    ${'\u001b[38;5;255m'}  gemini${'\u001b[0m'}           Google Gemini via Generative Language API
 
-TOOLS
-  read, write, edit, bash, grep, glob, todowrite,
-  fetch, env, process, git, mkdir, cp, mv, rm, chmod,
-  ls, stat, websearch, filewatch, pkg, docker, db, ssh,
-  github, lint, test, build, deploy, monitor,
-  mcp__*__* (any MCP server tool)
+  ${'\u001b[38;5;255m'}API KEYS${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  Set your API key as an environment variable matching the apiKeyEnv name${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  you configured (e.g. NVIDIA_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY).${'\u001b[0m'}
 
-EXAMPLES
-  nammy "create a hello-world.txt file and read it back"
-  nammy chat --stream
-  nammy --model nvidia "explain this codebase"
-  nammy model set nvidia openai-compatible https://integrate.api.nvidia.com/v1 nemotron-3.5-super-vl-120b-a12b NVIDIA_API_KEY
-  nammy model set claude anthropic https://api.anthropic.com/v1 claude-3-5-sonnet-20241022 ANTHROPIC_API_KEY
-  nammy model set gemini gemini https://generativelanguage.googleapis.com/v1beta gemini-1.5-pro GEMINI_API_KEY
-  export NVIDIA_API_KEY=your-key-here
-  nammy pkg install lodash
-  nammy docker ps
-  nammy db query "SELECT * FROM users" --db sqlite:///mydb.sqlite
-  nammy github repos
-  nammy lint src/
-  nammy test
-  nammy build
-  nammy deploy production
+  ${'\u001b[38;5;255m'}COMMANDS${'\u001b[0m'}
+    ${'\u001b[38;5;255m'}  nammy "prompt"${'\u001b[0m'}                  Single-shot agentic task
+    ${'\u001b[38;5;255m'}  nammy chat --stream         ${'\u001b[0m'}Interactive agent session
+    ${'\u001b[38;5;255m'}  nammy --model <name> "prompt"${'\u001b[0m'} Use a specific model
+    ${'\u001b[38;5;255m'}  nammy model set <name> <endpoint> <model> <apiKeyEnv} Add or update a model
+    ${'\u001b[38;5;255m'}  nammy model list             ${'\u001b[0m'}List configured models
 
-API KEYS
-  Set your API key as an environment variable matching the apiKeyEnv name you
-  configured (e.g. NVIDIA_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY). Keys
-  are never stored in config or logged.
-
-CROSS-PLATFORM
-  Windows, macOS, Linux  |  x64, arm64, ia32  |  Node.js 18+
-
-For more info: https://github.com/yourname/nammy-cli
+  For more info: https://github.com/namanharshwal/nammy-cli
 `);
+    return;
 }
 
 async function main() {
@@ -86,7 +58,8 @@ async function main() {
   }
 
   if (argv.includes('--version') || argv.includes('-v')) {
-    console.log(pkg.version);
+    console.log(NAMMY_LOGO);
+    console.log(`\n${'\u001b[1m'}${'\u001b[38;5;135m'}version${'\u001b[0m'} ${pkg.version}`);
     return;
   }
 
