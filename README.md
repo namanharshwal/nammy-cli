@@ -1,6 +1,8 @@
 <div align="center">
 
-# ⚡ nammy-cli
+<img src="logo.svg" alt="nammy-cli — robotics cyber arm N with glitch effect" width="180"/>
+
+# nammy-cli
 
 **The agentic CLI that works while you think.**
 

@@ -1,0 +1,163 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Neon gradient for the N letter -->
+    <linearGradient id="neonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00fff2"/>
+      <stop offset="50%" stop-color="#00c8ff"/>
+      <stop offset="100%" stop-color="#7b2fff"/>
+    </linearGradient>
+    <!-- Neon glow filter -->
+    <filter id="neonGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="neonGlowStrong" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="16" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <!-- Cyber circuit pattern -->
+    <pattern id="circuit" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M20 0 L20 15 M0 20 L15 20 M20 40 L20 25 M40 20 L25 20" stroke="#0a3d4a" stroke-width="1" fill="none"/>
+      <circle cx="20" cy="0" r="2" fill="#0a5d6a"/>
+      <circle cx="0" cy="20" r="2" fill="#0a5d6a"/>
+      <circle cx="20" cy="40" r="2" fill="#0a5d6a"/>
+      <circle cx="40" cy="20" r="2" fill="#0a5d6a"/>
+    </pattern>
+    <!-- Scanline effect -->
+    <pattern id="scanlines" x="0" y="0" width="4" height="4" patternUnits="userSpaceOnUse">
+      <rect width="4" height="2" fill="transparent"/>
+      <rect y="2" width="4" height="2" fill="#000000" opacity="0.08"/>
+    </pattern>
+  </defs>
+
+  <!-- Background: dark cyber grid -->
+  <rect width="512" height="512" rx="80" fill="#0a0a1a"/>
+  <rect width="512" height="512" rx="80" fill="url(#circuit)" opacity="0.3"/>
+  <rect width="512" height="512" rx="80" fill="url(#scanlines)"/>
+
+  <!-- Outer hexagonal border -->
+  <polygon points="256,30 460,145 460,367 256,482 52,367 52,145"
+           fill="none" stroke="url(#neonGrad)" stroke-width="3"
+           filter="url(#neonGlow)" opacity="0.6"/>
+  <polygon points="256,45 448,152 448,360 256,467 64,360 64,152"
+           fill="none" stroke="#0a3d4a" stroke-width="1.5" opacity="0.5"/>
+
+  <!-- Robotic arm segments (left side, reaching toward center N) -->
+  <!-- Base joint -->
+  <circle cx="110" cy="380" r="28" fill="none" stroke="url(#neonGrad)" stroke-width="2.5" filter="url(#neonGlow)"/>
+  <circle cx="110" cy="380" r="14" fill="none" stroke="#00fff2" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="110" cy="380" r="5" fill="#00fff2" filter="url(#neonGlow)"/>
+
+  <!-- Lower arm segment -->
+  <line x1="110" y1="380" x2="160" y2="290" stroke="url(#neonGrad)" stroke-width="6" stroke-linecap="round" filter="url(#neonGlow)"/>
+  <!-- Joint 2 -->
+  <circle cx="160" cy="290" r="20" fill="none" stroke="url(#neonGrad)" stroke-width="2.5" filter="url(#neonGlow)"/>
+  <circle cx="160" cy="290" r="10" fill="none" stroke="#00fff2" stroke-width="1" opacity="0.6"/>
+  <circle cx="160" cy="290" r="4" fill="#00fff2" filter="url(#neonGlow)"/>
+
+  <!-- Upper arm segment reaching right -->
+  <line x1="160" y1="290" x2="235" y2="220" stroke="url(#neonGrad)" stroke-width="5" stroke-linecap="round" filter="url(#neonGlow)"/>
+  <!-- Joint 3 (wrist) -->
+  <circle cx="235" cy="220" r="16" fill="none" stroke="url(#neonGrad)" stroke-width="2" filter="url(#neonGlow)"/>
+  <circle cx="235" cy="220" r="8" fill="none" stroke="#00fff2" stroke-width="1" opacity="0.5"/>
+  <circle cx="235" cy="220" r="3" fill="#00fff2" filter="url(#neonGlow)"/>
+
+  <!-- Robotic arm segments (right side, mirrored) -->
+  <!-- Base joint -->
+  <circle cx="402" cy="380" r="28" fill="none" stroke="url(#neonGrad)" stroke-width="2.5" filter="url(#neonGlow)"/>
+  <circle cx="402" cy="380" r="14" fill="none" stroke="#7b2fff" stroke-width="1.5" opacity="0.7"/>
+  <circle cx="402" cy="380" r="5" fill="#7b2fff" filter="url(#neonGlow)"/>
+
+  <!-- Lower arm segment -->
+  <line x1="402" y1="380" x2="352" y2="290" stroke="url(#neonGrad)" stroke-width="6" stroke-linecap="round" filter="url(#neonGlow)"/>
+  <!-- Joint 2 -->
+  <circle cx="352" cy="290" r="20" fill="none" stroke="url(#neonGrad)" stroke-width="2.5" filter="url(#neonGlow)"/>
+  <circle cx="352" cy="290" r="10" fill="none" stroke="#7b2fff" stroke-width="1" opacity="0.6"/>
+  <circle cx="352" cy="290" r="4" fill="#7b2fff" filter="url(#neonGlow)"/>
+
+  <!-- Upper arm segment reaching left -->
+  <line x1="352" y1="290" x2="285" y2="220" stroke="url(#neonGrad)" stroke-width="5" stroke-linecap="round" filter="url(#neonGlow)"/>
+  <!-- Joint 3 (wrist) -->
+  <circle cx="285" cy="220" r="16" fill="none" stroke="url(#neonGrad)" stroke-width="2" filter="url(#neonGlow)"/>
+  <circle cx="285" cy="220" r="8" fill="none" stroke="#7b2fff" stroke-width="1" opacity="0.5"/>
+  <circle cx="285" cy="220" r="3" fill="#7b2fff" filter="url(#neonGlow)"/>
+
+  <!-- Servo/motor details on arms -->
+  <rect x="130" y="330" width="14" height="20" rx="3" fill="none" stroke="#00fff2" stroke-width="1" opacity="0.5" transform="rotate(48 137 340)"/>
+  <rect x="368" y="330" width="14" height="20" rx="3" fill="none" stroke="#7b2fff" stroke-width="1" opacity="0.5" transform="rotate(-48 375 340)"/>
+  <rect x="190" y="250" width="12" height="18" rx="3" fill="none" stroke="#00fff2" stroke-width="1" opacity="0.4" transform="rotate(45 196 259)"/>
+  <rect x="310" y="250" width="12" height="18" rx="3" fill="none" stroke="#7b2fff" stroke-width="1" opacity="0.4" transform="rotate(-45 316 259)"/>
+
+  <!-- Circuit traces from arms to N -->
+  <path d="M235 220 L250 200 L250 180" stroke="#00fff2" stroke-width="1.5" fill="none" opacity="0.4"/>
+  <path d="M285 220 L270 200 L270 180" stroke="#7b2fff" stroke-width="1.5" fill="none" opacity="0.4"/>
+  <circle cx="250" cy="180" r="3" fill="#00fff2" opacity="0.6"/>
+  <circle cx="270" cy="180" r="3" fill="#7b2fff" opacity="0.6"/>
+
+  <!-- THE GLITCH N LETTER -->
+  <!-- Main N body - solid -->
+  <text x="256" y="310" text-anchor="middle" dominant-baseline="central"
+        font-family="'Arial Black', 'Impact', sans-serif"
+        font-size="180" font-weight="900" letter-spacing="-10"
+        fill="url(#neonGrad)"
+        filter="url(#neonGlowStrong)">N</text>
+
+  <!-- Glitch effect: red channel offset -->
+  <text x="252" y="308" text-anchor="middle" dominant-baseline="central"
+        font-family="'Arial Black', 'Impact', sans-serif"
+        font-size="180" font-weight="900" letter-spacing="-10"
+        fill="#ff0040" opacity="0.4">N</text>
+
+  <!-- Glitch effect: cyan channel offset -->
+  <text x="260" y="312" text-anchor="middle" dominant-baseline="central"
+        font-family="'Arial Black', 'Impact', sans-serif"
+        font-size="180" font-weight="900" letter-spacing="-10"
+        fill="#00fff2" opacity="0.4">N</text>
+
+  <!-- Glitch slices - horizontal displacement strips -->
+  <rect x="150" y="210" width="220" height="14" fill="#0a0a1a" opacity="0.9"/>
+  <rect x="155" y="210" width="100" height="14" fill="url(#neonGrad)" opacity="0.3"/>
+  <rect x="270" y="210" width="100" height="14" fill="url(#neonGrad)" opacity="0.3"/>
+
+  <rect x="150" y="270" width="220" height="10" fill="#0a0a1a" opacity="0.9"/>
+  <rect x="145" y="270" width="90" height="10" fill="#ff0040" opacity="0.3"/>
+  <rect x="250" y="270" width="120" height="10" fill="#00fff2" opacity="0.3"/>
+
+  <rect x="150" y="310" width="220" height="12" fill="#0a0a1a" opacity="0.9"/>
+  <rect x="160" y="310" width="110" height="12" fill="url(#neonGrad)" opacity="0.35"/>
+  <rect x="285" y="310" width="85" height="12" fill="#7b2fff" opacity="0.3"/>
+
+  <!-- Glitch particles/bits scattered around N -->
+  <rect x="140" y="180" width="6" height="6" fill="#00fff2" opacity="0.7"/>
+  <rect x="380" y="190" width="5" height="5" fill="#7b2fff" opacity="0.6"/>
+  <rect x="165" y="350" width="4" height="4" fill="#00fff2" opacity="0.5"/>
+  <rect x="390" y="340" width="6" height="6" fill="#7b2fff" opacity="0.5"/>
+  <rect x="200" y="160" width="5" height="5" fill="#00fff2" opacity="0.4"/>
+  <rect x="330" y="155" width="4" height="4" fill="#7b2fff" opacity="0.5"/>
+  <rect x="128" y="250" width="4" height="8" fill="#00fff2" opacity="0.3"/>
+  <rect x="392" y="260" width="4" height="8" fill="#7b2fff" opacity="0.3"/>
+
+  <!-- Circuit trace details at bottom -->
+  <path d="M180 430 L220 430 L230 445 L280 445 L290 430 L330 430" stroke="url(#neonGrad)" stroke-width="1.5" fill="none" opacity="0.4"/>
+  <circle cx="180" cy="430" r="3" fill="#00fff2" opacity="0.5"/>
+  <circle cx="330" cy="430" r="3" fill="#7b2fff" opacity="0.5"/>
+  <circle cx="255" cy="445" r="4" fill="#00fff2" filter="url(#neonGlow)" opacity="0.7"/>
+
+  <!-- Corner accent marks -->
+  <path d="M52 145 L52 100 M52 145 L100 145" stroke="#00fff2" stroke-width="2" opacity="0.4"/>
+  <path d="M460 145 L460 100 M460 145 L412 145" stroke="#7b2fff" stroke-width="2" opacity="0.4"/>
+  <path d="M52 367 L52 412 M52 367 L100 367" stroke="#7b2fff" stroke-width="2" opacity="0.4"/>
+  <path d="M460 367 L460 412 M460 367 L412 367" stroke="#00fff2" stroke-width="2" opacity="0.4"/>
+
+  <!-- Bottom text -->
+  <text x="256" y="470" text-anchor="middle" font-family="'Courier New', monospace"
+        font-size="14" font-weight="bold" letter-spacing="8"
+        fill="#00fff2" opacity="0.7">NAMMY-CLI</text>
+</svg>
