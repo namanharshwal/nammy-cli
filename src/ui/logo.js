@@ -2,7 +2,7 @@
  * nammy-cli logo exports.
  * NAMMY_ART is generated truecolor dot-matrix terminal art, auto-converted
  * from the official logo-crystal.png by scripts/logo2ascii.js.
- * Regenerate: node scripts/logo2ascii.js logo-crystal.png 72 src/ui/logo-art.js --module
+ * Regenerate: node scripts/logo2ascii.js logo-crystal.png 32 src/ui/logo-art.js --module
  */
 import { NAMMY_ART } from './logo-art.js';
 
