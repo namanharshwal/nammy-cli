@@ -47,8 +47,16 @@ export async function startChat({
   const projectInstructions = loadProjectInstructions(session.workdir);
 
   // ---- Header ----
-  console.log('');
-  console.log(t('  ⚡ nammy-cli', 'header'));
+  const NAMMY_LOGO = `
+  ${'\u001b[38;5;45m'}██████╗ ███████╗██████╗  ██████╗ ██████╗ ██████╗ ███████╗${'\u001b[0m'}
+${'\u001b[38;5;45m'}██╔══██╗██╔════╝██╔══██╗██╔════╝██╔════╝██╔════╝██╔════╝${'\u001b[0m'}
+${'\u001b[38;5;87m'}██████╔╝███████╗███████║██║     ██████╗ ██████╗ ███████╗${'\u001b[0m'}
+${'\u001b[38;5;129m'}██╔══██╗██╔════╝██╔════╝██║     ██╔════╝██╔════╝      ╚════╝${'\u001b[0m'}
+${'\u001b[38;5;135m'}██████╔╝███████╗███████╗██████╗ ██████╗ ██████╗ ███████╗${'\u001b[0m'}
+${'\u001b[38;5;183m'}╚═════╝ ╚══════╝╚══════╝╚═════╝╚═════╝╚══════╝${'\u001b[0m'}
+`;
+  console.log(NAMMY_LOGO);
+  console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}`, 'header'));
   console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}`, 'dim'));
   if (projectInstructions) console.log(t(`  📄 Project instructions loaded (NAMMY.md)`, 'dim'));
   console.log(t('  ' + separator(), 'border'));
