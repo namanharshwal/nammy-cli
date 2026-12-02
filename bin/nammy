@@ -1,28 +1,14 @@
 #!/usr/bin/env node
 import { createRequire } from 'node:module';
+import { NAMMY_DIAMOND, plainArt } from '../src/ui/logo.js';
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
 
 const [, , ...argv] = process.argv;
 
-const NAMMY_LOGO = `
-       ✦  ·  ✧        ⋆    ✦  ·  ✧
-    ✧         ╭───────────────────╮         ·
- ·       ✧    │  ✦  ·  ✧  ·  ✦    │    ✧       ·
- ✦    ⋆        │  ✧  ✦ ◆ ✦  ✧      │        ⋆    ✦
-·    ✦    ✧    │ ✧ ◆ ✦ ◆ ✦ ◆ ✦   │    ✧    ✦    ·
-✧   ·    ✦     │  ✦ ◆ ███ ◆ ✦   │     ✦    ·     ✧
-✦   ✧    ✧  ✦   │ ✧ ◆ █ N █ ◆ ✦  │   ✦  ✧    ✧   ✦
- ✧   ·    ✦     │  ✦ ◆ ███ ◆ ✦   │     ✦    ·     ✧
-  ·    ✦    ✧    │ ✧ ◆ ✦ ◆ ✦ ◆ ✦   │    ✧    ✦    ·
-   ✦    ⋆        │  ✧  ✦ ◆ ✦  ✧      │        ⋆    ✦
-     ·       ✧    │  ✦  ·  ✧  ·  ✦    │    ✧       ·
-        ✧         ╰───────────────────╯         ·
-             ✦  ·  ✧    ⋆    ✦  ·  ✧
-
-         N a m m y - c l i
-`;
+// Respect NO_COLOR and non-TTY output (pipes, CI logs): plain art, no escapes.
+const NAMMY_LOGO = (process.env.NO_COLOR || !process.stdout.isTTY) ? plainArt : NAMMY_DIAMOND;
 
 function showHelp() {
   console.log(`
