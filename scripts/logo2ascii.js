@@ -67,7 +67,7 @@ function decodePNG(buf) {
   return { width, height, px };
 }
 
-// ---------- downsample (box average, alpha-weighted) ----------
+// ---------- downsample (box average + max-luminance sparkle tracking) ----------
 function sample(img, cols, rows, bg) {
   const { width: W, height: H, px } = img;
   const grid = [];
@@ -76,19 +76,22 @@ function sample(img, cols, rows, bg) {
     for (let gx = 0; gx < cols; gx++) {
       const x0 = Math.floor(gx * W / cols), x1 = Math.max(x0 + 1, Math.floor((gx + 1) * W / cols));
       const y0 = Math.floor(gy * H / rows), y1 = Math.max(y0 + 1, Math.floor((gy + 1) * H / rows));
-      let r = 0, g = 0, b = 0, a = 0, n = 0;
+      let r = 0, g = 0, b = 0, a = 0, n = 0, maxL = 0;
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         const o = (y * W + x) * 4;
         const al = px[o + 3] / 255;
         r += px[o] * al; g += px[o + 1] * al; b += px[o + 2] * al; a += al; n++;
+        const L = (px[o] + px[o + 1] + px[o + 2]) / 3 * al;
+        if (L > maxL) maxL = L;
       }
       if (a > 0.01) { r /= a; g /= a; b /= a; }
       const alpha = a / n;
-      // composite over bg for alpha
+      // composite over bg for alpha; 4th slot = brightest raw pixel (sparkle energy)
       row.push([
         Math.round(r * alpha + bg[0] * (1 - alpha)),
         Math.round(g * alpha + bg[1] * (1 - alpha)),
         Math.round(b * alpha + bg[2] * (1 - alpha)),
+        maxL,
       ]);
     }
     grid.push(row);
@@ -113,27 +116,35 @@ function to256(r, g, b) {
 }
 
 // ---------- render half-blocks (state-machine: emit escapes only on change) ----------
+// Contrast curve: expands separation so small sizes read crisp instead of muddy.
+const sharpen = (v, k) => Math.max(0, Math.min(255, Math.round((v - 36) * k + 30)));
+
 function render(grid, opts) {
-  const { darkThreshold = 26, faintThreshold = 46, brightBoost = 0 } = opts;
+  const { darkThreshold = 26, faintThreshold = 46, brightBoost = 0, contrast = 1, glint = 0 } = opts;
   const lines = [];
-  let curF = -1, curB = -1, inSpace = false;
+  let curF = -1, curB = -1;
   const setFG = (c) => { if (c !== curF) { out += `\x1b[38;5;${c}m`; curF = c; } };
   const setBG = (c) => { if (c !== curB) { out += `\x1b[48;5;${c}m`; curB = c; } };
   const reset = () => { if (curF !== -1 || curB !== -1) { out += '\x1b[0m'; curF = curB = -1; } };
   let out = '';
   for (let y = 0; y < grid.length - 1; y += 2) {
     for (let x = 0; x < grid[y].length; x++) {
-      const [r1, g1, b1] = grid[y][x];
-      const [r2, g2, b2] = grid[y + 1][x];
+      const [r1, g1, b1, m1] = grid[y][x];
+      const [r2, g2, b2, m2] = grid[y + 1][x];
       const l1 = (r1 + g1 + b1) / 3, l2 = (r2 + g2 + b2) / 3;
       const bgBright = Math.max(l1, l2);
-      if (bgBright < darkThreshold) { reset(); out += ' '; inSpace = true; continue; } // background
-      if (bgBright < faintThreshold) { // faint sparkle dot
-        reset(); out += '\x1b[38;5;240m·\x1b[0m'; inSpace = false; continue;
+      const sparkle = Math.max(m1, m2); // brightest raw pixel in this cell
+      // Isolated glints: dark mean but a bright raw pixel lives here (starfield)
+      if (bgBright < darkThreshold) {
+        if (glint && sparkle > glint) { reset(); out += '\x1b[38;5;255m✦\x1b[0m'; continue; }
+        reset(); out += ' '; continue;
       }
-      inSpace = false;
-      setFG(to256(Math.min(255, r1 + brightBoost * (r1 / 255)), Math.min(255, g1 + brightBoost * (g1 / 255)), Math.min(255, b1 + brightBoost * (b1 / 255))));
-      setBG(to256(r2, g2, b2));
+      if (bgBright < faintThreshold) { // faint sparkle dot
+        reset(); out += '\x1b[38;5;240m·\x1b[0m'; continue;
+      }
+      const sh = (v) => (contrast !== 1 ? sharpen(v, contrast) : Math.min(255, v + brightBoost * (v / 255)));
+      setFG(to256(sh(r1), sh(g1), sh(b1)));
+      setBG(to256(sh(r2), sh(g2), sh(b2)));
       out += '▀';
     }
     reset();
@@ -149,7 +160,11 @@ const bg = [18, 22, 34]; // navy — matches logo background so terminal dark th
 const aspect = 0.5;      // half-blocks: 2 px rows per char row (term chars ~2:1 h:w)
 const COLROW = Math.round(COLS * (img.height / img.width) * aspect);
 const grid = sample(img, COLS, COLROW * 2, bg);
-const art = render(grid, { brightBoost: parseFloat(process.env.BOOST || '0') });
+const art = render(grid, {
+  brightBoost: parseFloat(process.env.BOOST || '0'),
+  contrast: parseFloat(process.env.CONTRAST || '1.9'),
+  glint: parseFloat(process.env.GLINT || '100'),
+});
 
 // HTML preview mode: node scripts/logo2ascii.js <png> [cols] out.html --html
 if (process.argv.includes('--html')) {
