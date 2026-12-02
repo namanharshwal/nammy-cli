@@ -68,8 +68,9 @@ function decodePNG(buf) {
 }
 
 // ---------- downsample (box average + max-luminance sparkle tracking) ----------
-function sample(img, cols, rows, bg) {
-  const { width: W, height: H, px } = img;
+function sample(img, cols, rows, bg, effHeight) {
+  const { width: W, px } = img;
+  const H = effHeight; // may be less than img.height when --crop-bottom is used
   const grid = [];
   for (let gy = 0; gy < rows; gy++) {
     const row = [];
@@ -156,10 +157,15 @@ function render(grid, opts) {
 
 // ---------- main ----------
 const img = decodePNG(fs.readFileSync(input));
+// --crop-bottom <px>: drop the bottom N pixel rows (e.g. to separate an
+// embedded wordmark from the emblem and typeset the name as crisp text).
+const cropPx = process.argv.includes('--crop-bottom')
+  ? parseInt(process.argv[process.argv.indexOf('--crop-bottom') + 1], 10) : 0;
+const effHeight = img.height - cropPx;
 const bg = [18, 22, 34]; // navy — matches logo background so terminal dark themes blend
 const aspect = 0.5;      // half-blocks: 2 px rows per char row (term chars ~2:1 h:w)
-const COLROW = Math.round(COLS * (img.height / img.width) * aspect);
-const grid = sample(img, COLS, COLROW * 2, bg);
+const COLROW = Math.round(COLS * (effHeight / img.width) * aspect);
+const grid = sample(img, COLS, COLROW * 2, bg, effHeight);
 const art = render(grid, {
   brightBoost: parseFloat(process.env.BOOST || '0'),
   contrast: parseFloat(process.env.CONTRAST || '1.9'),
