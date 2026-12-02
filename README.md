@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="logo.svg" alt="nammy-cli — robotics cyber arm N with glitch effect" width="180"/>
+<img src="logo.png" alt="nammy-cli — Robotics Cyber Arm CLI" width="260"/>
 
 # nammy-cli
 
