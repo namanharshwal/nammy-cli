@@ -11,6 +11,7 @@ import { SubagentManager } from '../agent/subagent.js';
 import { saveSession, loadSession, listSessions, clearSessions } from '../session/store.js';
 import { loadProjectInstructions } from '../config.js';
 import { ChatDatabase } from '../database/index.js';
+import { NAMMY_DIAMOND } from './logo.js';
 
 export async function startChat({
   provider,
@@ -47,13 +48,7 @@ export async function startChat({
   const projectInstructions = loadProjectInstructions(session.workdir);
 
   // ---- Header ----
-  const NAMMY_LOGO = `
-  ${'\u001b[38;5;45m'}╔══════════════════════════════════════════════════╗${'\u001b[0m'}
-  ${'\u001b[38;5;45m'}║${'\u001b[0m'}  ${'\u001b[1m\u001b[38;5;45m'} N A M M Y - C L I${'\u001b[0m'}  ${'\u001b[38;5;45m'}║${'\u001b[0m'}
-  ${'\u001b[38;5;45m'}║${'\u001b[0m'}  ${'\u001b[38;5;183m'}⚡ Agentic Terminal CLI${'\u001b[0m'}  ${'\u001b[38;5;45m'}║${'\u001b[0m'}
-  ${'\u001b[38;5;45m'}╚══════════════════════════════════════════════════╝${'\u001b[0m'}
-`;
-  console.log(NAMMY_LOGO);
+  console.log(NAMMY_DIAMOND);
   console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}`, 'header'));
   console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}`, 'dim'));
   if (projectInstructions) console.log(t(`  📄 Project instructions loaded (NAMMY.md)`, 'dim'));
