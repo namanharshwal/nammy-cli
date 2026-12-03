@@ -9,9 +9,20 @@ import { t, tc, separator, renderMarkdown, setTheme, getThemeName, THEME_NAMES, 
 import { AgentLoop } from '../agent/loop.js';
 import { SubagentManager } from '../agent/subagent.js';
 import { saveSession, loadSession, listSessions, clearSessions } from '../session/store.js';
-import { loadProjectInstructions } from '../config.js';
+import { loadProjectInstructions, useModel } from '../config.js';
 import { ChatDatabase } from '../database/index.js';
 import { NAMMY_DIAMOND } from './logo.js';
+import { arrowSelect, levelSlider } from './picker.js';
+import { loadPromptHistory, recordPrompt, clearPromptHistory } from '../prompt-history/store.js';
+import { OpenAICompatibleProvider } from '../providers/openai.js';
+import { AnthropicProvider } from '../providers/anthropic.js';
+import { GeminiProvider } from '../providers/gemini.js';
+
+const PROVIDER_CLASSES = {
+  'openai-compatible': OpenAICompatibleProvider,
+  anthropic: AnthropicProvider,
+  gemini: GeminiProvider,
+};
 
 export async function startChat({
   provider,
@@ -39,7 +50,17 @@ export async function startChat({
     output: process.stdout,
     prompt: '',
     terminal: true,
+    // Persisted prompt history: ↑/↓ recalls previous prompts across sessions
+    history: loadPromptHistory(),
+    historySize: 500,
   });
+  // While an arrow-picker menu is open, swallow any 'line' the paused
+  // interface might emit so leaked keys never reach the agent.
+  let picking = false;
+
+  // Mutable provider holder: /model can swap providers live (cross-dialect);
+  // the agent loop reads .current on every message.
+  const providerHolder = { current: provider };
 
   const subagentManager = new SubagentManager({
     provider, modelInfo, session, mcpManager, memory, confirmCallback,
@@ -66,10 +87,12 @@ export async function startChat({
   rl.on('line', async (line) => {
     const input = line.trim();
     if (!input) { prompt(); return; }
+    if (picking) { prompt(); return; } // keys leaked from an open picker
+    recordPrompt(input);
 
     // ---- Slash commands ----
     if (input.startsWith('/')) {
-      await handleCommand(input, { provider, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl });
+      await handleCommand(input, { providerHolder, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl, pickingRef: { get: () => picking, set: (v) => { picking = v; } }, prompt });
       prompt();
       return;
     }
@@ -80,7 +103,7 @@ export async function startChat({
 
     try {
       const result = await new AgentLoop({
-        provider, modelInfo, session,
+        provider: providerHolder.current, modelInfo, session,
         maxIterations: session.maxIterations,
         stream, mcpManager, memory, confirmCallback, chatDb,
       }).run(input);
@@ -144,8 +167,30 @@ function done(result) {
 }
 
 // ---- Command handler ----
+/** Switch the live chat session to a configured model (any dialect). */
+function switchModel(ctx, cfg, targetName, modelInfo) {
+  const m = cfg.models[targetName];
+  if (!m) return;
+  Object.assign(modelInfo, {
+    name: targetName,
+    provider: m.provider,
+    endpoint: m.endpoint,
+    model: m.model,
+    apiKeyEnv: m.apiKeyEnv,
+  });
+  // Per-model levels follow the model when configured
+  if (m.temperature != null) ctx.session.temperature = m.temperature;
+  if (m.maxTokens != null) ctx.session.maxTokens = m.maxTokens;
+  const Cls = PROVIDER_CLASSES[m.provider] || OpenAICompatibleProvider;
+  ctx.providerHolder.current = new Cls(modelInfo);
+  useModel(cfg, targetName);
+  console.log(t(`  ✓ Switched to ${targetName} — ${m.provider} · ${m.model}`, 'success'));
+  console.log(t(`  ✓ Active immediately in this session. Key env: ${m.apiKeyEnv}`, 'dim'));
+}
+
 async function handleCommand(input, ctx) {
-  const { provider, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl } = ctx;
+  const { modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl } = ctx;
+  const provider = ctx.providerHolder.current;
   const parts = input.split(/\s+/);
   const cmd = parts[0].toLowerCase();
   const args = parts.slice(1);
@@ -171,16 +216,123 @@ async function handleCommand(input, ctx) {
     }
 
     case '/model': {
+      // No args → interactive antigravity-style picker with level sliders.
+      const { loadConfig, saveConfig } = await import('../config.js');
+      const cfg = loadConfig();
+      const modelNames = Object.keys(cfg.models || {});
+
       if (args.length === 0) {
-        console.log(t(`  📌 Current model: ${modelInfo.name}`, 'info'));
-        console.log(t(`     Provider: ${modelInfo.provider}`, 'dim'));
-        console.log(t(`     Endpoint: ${modelInfo.endpoint}`, 'dim'));
-        console.log(t(`     Model ID: ${modelInfo.model}`, 'dim'));
-        console.log(t(`     Key env: ${modelInfo.apiKeyEnv}`, 'dim'));
-        console.log(t(`     Switch: ${tc('highlight')}nammy model use <name>${t('', 'reset')}${t(' or /models', 'dim')}`.replace(/\$\{tc\('highlight'\)\}/g, tc('highlight')).replace(/\$\{t\('', 'reset'\)\}/g, ''), 'dim'));
+        if (modelNames.length === 0) {
+          console.log(t('  No models configured. Run: nammy model set <name> <dialect> <endpoint> <model> <apiKeyEnv>', 'dim'));
+          return;
+        }
+        ctx.pickingRef.set(true);
+        const items = modelNames.map((name) => {
+          const m = cfg.models[name];
+          const isCurrent = name === modelInfo.name;
+          return {
+            label: `${isCurrent ? '● ' : '○ '}${name}`,
+            hint: `${m.provider} · ${m.model}`,
+          };
+        });
+        items.push({ label: '⚙  Adjust levels', hint: 'temperature · reasoning depth' });
+        const startIdx = Math.max(0, modelNames.indexOf(modelInfo.name));
+        console.log('');
+        const choice = await arrowSelect({
+          title: `Select model (current: ${modelInfo.name})`,
+          items,
+          start: startIdx,
+          rl,
+        });
+        ctx.pickingRef.set(false);
+        console.log('');
+
+        if (choice === -1) { ctx.prompt(); return; }
+        if (choice === modelNames.length) {
+          await handleCommand('/levels', ctx);
+          ctx.prompt();
+          return;
+        }
+
+        const targetName = modelNames[choice];
+        if (targetName === modelInfo.name) {
+          console.log(t(`  📌 Already on ${targetName}`, 'dim'));
+          ctx.prompt();
+          return;
+        }
+        switchModel(ctx, cfg, targetName, modelInfo);
+        ctx.prompt();
         return;
       }
-      console.log(t('  ℹ Use: nammy model use <name> (outside chat) to switch models.', 'info'));
+
+      // /model use <name> still works for typed switching
+      if (args[0] === 'use' && args[1]) {
+        const targetName = args[1];
+        if (!cfg.models[targetName]) {
+          console.log(t(`  ✗ Unknown model '${targetName}'. Configured: ${modelNames.join(', ')}`, 'error'));
+          return;
+        }
+        switchModel(ctx, cfg, targetName, modelInfo);
+        return;
+      }
+      console.log(t('  Usage: /model  (interactive picker) · /model use <name>', 'dim'));
+      return;
+    }
+
+    case '/levels': {
+      // Interactive level sliders for the CURRENT model, applied live.
+      const { loadConfig, saveConfig } = await import('../config.js');
+      const cfg = loadConfig();
+      const TEMP_LEVELS = [
+        { label: 'Precision', value: 0.2, hint: 'exact code & facts' },
+        { label: 'Balanced', value: 0.4, hint: 'default accuracy' },
+        { label: 'Creative', value: 0.8, hint: 'brainstorming, prose' },
+      ];
+      const TOKEN_LEVELS = [
+        { label: 'Standard', value: 4096, hint: 'fast' },
+        { label: 'Deep', value: 8192, hint: 'thorough reasoning' },
+        { label: 'Maximum', value: 16384, hint: 'longest chains' },
+      ];
+      const curTempIdx = Math.max(0, TEMP_LEVELS.findIndex((l) => l.value === (session.temperature ?? 0.4)));
+      const curTokIdx = Math.max(0, TOKEN_LEVELS.findIndex((l) => l.value === (session.maxTokens ?? 8192)));
+
+      ctx.pickingRef.set(true);
+      console.log('');
+      const tempIdx = await levelSlider({
+        title: 'Response style (temperature)',
+        levels: TEMP_LEVELS,
+        start: curTempIdx === -1 ? 1 : curTempIdx,
+        rl,
+      });
+      let tokIdx = -1;
+      if (tempIdx !== -1) {
+        tokIdx = await levelSlider({
+          title: 'Reasoning depth (max output tokens)',
+          levels: TOKEN_LEVELS,
+          start: curTokIdx === -1 ? 1 : curTokIdx,
+          rl,
+        });
+      }
+      ctx.pickingRef.set(false);
+      console.log('');
+      if (tempIdx === -1) { console.log(t('  Levels unchanged.', 'dim')); ctx.prompt(); return; }
+      session.temperature = TEMP_LEVELS[tempIdx].value;
+      if (tokIdx !== -1) session.maxTokens = TOKEN_LEVELS[tokIdx].value;
+      if (cfg.models[modelInfo.name]) {
+        cfg.models[modelInfo.name].temperature = session.temperature;
+        if (tokIdx !== -1) cfg.models[modelInfo.name].maxTokens = session.maxTokens;
+        saveConfig(cfg);
+      }
+      console.log(t(`  ✓ Levels applied: temperature ${session.temperature} (${TEMP_LEVELS[tempIdx].label})`, 'success'));
+      if (tokIdx !== -1) console.log(t(`  ✓ Reasoning depth: ${session.maxTokens} tokens (${TOKEN_LEVELS[tokIdx].label})`, 'success'));
+      ctx.prompt();
+      return;
+    }
+
+    case '/clear-history': {
+      clearPromptHistory();
+      try { rl.history = []; } catch { /* older Node */ }
+      console.log(t('  🧹 Prompt history cleared.', 'success'));
       return;
     }
 
@@ -426,8 +578,11 @@ function printHelp() {
     ['/exit, /q', 'Leave the chat'],
     ['/help, /h', 'Show this help'],
     ['/clear', 'Clear conversation history'],
-    ['/model', 'Show current model info'],
+    ['/model', 'Interactive model picker (↑/↓ + Enter) — switch live'],
+    ['/model use <name>', 'Switch model by name'],
+    ['/levels', 'Sliders: temperature (response style) + reasoning depth'],
     ['/models', 'List all configured models'],
+    ['/clear-history', 'Clear saved ↑/↓ prompt history'],
     ['/memory [list|get|set|clear]', 'Manage persistent memory'],
     ['/session [list|clear|switch]', 'Manage sessions'],
     ['/theme [name]', 'Switch color theme'],
@@ -436,8 +591,6 @@ function printHelp() {
     ['/export [json|markdown]', 'Export conversation history'],
     ['/nvidia-api list', 'List available models on NVIDIA NIM'],
     ['/nvidia-api use <model>', 'Switch to a different NVIDIA model'],
-    ['/stats', 'Show database statistics'],
-    ['/export [json|markdown]', 'Export conversation history'],
     ['/subagent <name> <task>', 'Spawn a subagent'],
   ];
   for (const [cmd, desc] of rows) {
