@@ -10,7 +10,7 @@ Give it a task in plain language — it plans, executes, verifies, and delivers.
 On your machine. With your models. Across every OS and chip you own.
 
 [![CI](https://github.com/namanharshwal/nammy-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/namanharshwal/nammy-cli/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-2.0.0-6C63FF.svg)](https://github.com/namanharshwal/nammy-cli)
+[![Version](https://img.shields.io/badge/version-2.1.0-6C63FF.svg)](https://github.com/namanharshwal/nammy-cli)
 [![License](https://img.shields.io/badge/license-Commercial-red.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-18%2B-339933.svg)](https://nodejs.org/)
 [![Platforms](https://img.shields.io/badge/Win%20%7C%20macOS%20%7C%20Linux%20%7C%20ARM64-blue.svg)](#-verified-platforms)
@@ -58,14 +58,21 @@ No pipelines to configure. No plugins to hunt for. It just works.
 
 ## 📦 Install
 
-**Requires [Node.js](https://nodejs.org/) 18 or newer.**
+**One-line install** (installs Node.js 18+ automatically if missing, then nammy-cli):
 
+**Linux / macOS / WSL / Kali / BlackArch:**
 ```bash
-# From source (recommended)
-git clone https://github.com/namanharshwal/nammy-cli.git
-cd nammy-cli
-npm install
-npm link
+curl -fsSL https://raw.githubusercontent.com/namanharshwal/nammy-cli/main/install.sh | bash
+```
+
+**Windows PowerShell:**
+```powershell
+irm https://raw.githubusercontent.com/namanharshwal/nammy-cli/main/install.ps1 | iex
+```
+
+**With npm directly** (requires [Node.js](https://nodejs.org/) 18+):
+```bash
+npm install -g nammy-cli
 ```
 
 Verify:
@@ -73,6 +80,7 @@ Verify:
 ```bash
 nammy --version
 nammy --help
+nammy doctor
 ```
 
 ---

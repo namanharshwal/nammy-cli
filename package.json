@@ -1,6 +1,6 @@
 {
   "name": "nammy-cli",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "nammy-cli — Complete Agentic Terminal CLI for Enterprise. Reason, act, and iterate with 100+ tools. Commercial-grade AI agent CLI with model switching, MCP, plugins, sessions, memory, and cross-platform support.",
   "bin": {
     "nammy": "./bin/nammy",
@@ -35,7 +35,8 @@
     "build": "node scripts/build.js",
     "obfuscate": "node scripts/obfuscate.js",
     "test": "node scripts/test.js",
-    "lint": "node scripts/lint.js"
+    "lint": "node scripts/lint.js",
+    "prepublishOnly": "node scripts/test.js && node scripts/lint.js"
   },
   "files": [
     "bin/",

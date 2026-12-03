@@ -34,7 +34,8 @@ function assert(condition, message) {
 test('package.json exists and is valid JSON', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   assert(pkg.name === 'nammy-cli', 'Package name should be nammy-cli');
-  assert(pkg.version === '2.0.0', 'Version should be 2.0.0');
+  assert(/^\d+\.\d+\.\d+/.test(pkg.version), `Version should be semver (got ${pkg.version})`);
+  assert(pkg.bin && pkg.bin.nammy, 'bin field should expose the nammy command');
 });
 
 // Test 2: bin/nammy exists
