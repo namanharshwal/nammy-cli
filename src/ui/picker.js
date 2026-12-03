@@ -1,22 +1,22 @@
 /**
  * Interactive terminal pickers — antigravity-style arrow-key selection with
- * zero dependencies. Works with a host readline interface: pauses it while
- * the menu is open, restores it cleanly afterwards.
+ * zero dependencies.
+ *
+ * IMPORTANT: the caller must CLOSE any active readline interface before
+ * opening a picker (two consumers on the same stdin corrupt each other's
+ * display on Windows), and recreate it afterwards.
  */
 
 import readline from 'node:readline';
 
-const UP = '\x1b[{n}A';
 const CLEAR = '\x1b[2K';
 
 /**
- * Arrow-key selection menu.
- * Returns the chosen index (or -1 on Esc/Ctrl+C). Non-TTY falls back to -1.
- *
- *   const i = await arrowSelect({ title, items: ['a', 'b'], rl });
- *   items may be strings or { label, hint? } objects.
+ * Arrow-key selection menu. Returns the chosen index (or -1 on Esc/Ctrl+C,
+ * or in non-TTY contexts).
+ * items: strings or { label, hint? } objects.
  */
-export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · Enter select · Esc cancel', rl = null }) {
+export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · Enter select · Esc cancel' }) {
   return new Promise((resolve) => {
     if (!process.stdin.isTTY || !Array.isArray(items) || items.length === 0) {
       resolve(-1);
@@ -30,25 +30,21 @@ export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · E
       return selected ? `  ❯ ${text}${h}` : `    ${text}${h}`;
     };
 
-    const linesCount = items.length + (hint ? 1 : 0);
-    let drawn = false;
+    // lines the redraw must repaint (everything below the title)
+    const bodyLines = items.length + (hint ? 1 : 0);
+    let first = true;
 
-    const draw = (first = false) => {
+    const draw = () => {
       const out = [];
-      if (first) out.push(`  ${title}`);
-      else out.push(`\x1b[${linesCount}A`); // jump back up to redraw in place
+      if (first) {
+        out.push(`  ${title}`);
+        first = false;
+      } else {
+        out.push(`\x1b[${bodyLines}A`);
+      }
       items.forEach((item, i) => out.push(CLEAR + label(item, i === idx)));
       if (hint) out.push(CLEAR + `  ${hint}`);
       process.stdout.write(out.join('\n') + '\n');
-      drawn = true;
-    };
-
-    const cleanup = () => {
-      process.stdin.removeListener('keypress', onKey);
-      if (rl) {
-        try { rl.line = ''; } catch { /* older Node */ }
-        rl.resume();
-      }
     };
 
     const onKey = (str, key) => {
@@ -60,81 +56,82 @@ export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · E
         idx = (idx + 1) % items.length;
         draw();
       } else if (key.name === 'return' || key.name === 'enter') {
-        cleanup();
+        process.stdin.removeListener('keypress', onKey);
+        process.stdin.setRawMode(false);
         resolve(idx);
       } else if (key.name === 'escape' || (key.ctrl && key.name === 'c')) {
-        cleanup();
+        process.stdin.removeListener('keypress', onKey);
+        process.stdin.setRawMode(false);
         resolve(-1);
       }
     };
 
-    if (rl) rl.pause();
     readline.emitKeypressEvents(process.stdin);
-    process.stdin.resume();
     process.stdin.setRawMode(true);
+    process.stdin.resume();
     process.stdin.on('keypress', onKey);
-    draw(true);
+    draw();
   });
 }
 
+const REASONING_LEVELS = [
+  { label: 'Low',      hint: 'fast · precise',      maxTokens: 4096,  temperature: 0.2 },
+  { label: 'Standard', hint: 'balanced (default)',  maxTokens: 8192,  temperature: 0.3 },
+  { label: 'Deep',     hint: 'long reasoning chains', maxTokens: 16384, temperature: 0.4 },
+];
+
+export { REASONING_LEVELS };
+
 /**
- * A horizontal "slider" for discrete levels: ←/→ (or +/-) moves between
- * levels, Enter confirms, Esc cancels. Returns the chosen level index or -1.
+ * Reasoning-level picker rendered as a connected ladder (antigravity style):
+ * each level is one row, ↑/↓ highlights, Enter applies. Returns the chosen
+ * level object or null on Esc / non-TTY.
  */
-export function levelSlider({ title, levels, start = 0, rl = null }) {
+export function reasoningPicker({ title = 'Reasoning level', start = 1 }) {
   return new Promise((resolve) => {
-    if (!process.stdin.isTTY || !Array.isArray(levels) || levels.length === 0) {
-      resolve(-1);
-      return;
-    }
+    if (!process.stdin.isTTY) { resolve(null); return; }
 
-    let idx = Math.min(Math.max(start, 0), levels.length - 1);
-    let drawn = false;
+    let idx = Math.min(Math.max(start, 0), REASONING_LEVELS.length - 1);
+    let first = true;
 
-    const draw = (first = false) => {
-      const cells = levels.map((l, i) => {
-        const name = typeof l === 'string' ? l : l.label;
-        return i === idx ? `[ ${name} ]` : `  ${name}  `;
-      }).join('   ─   ');
-      const parts = [];
-      if (!first) parts.push('\x1b[1A');
-      parts.push(CLEAR + `  ${title}`);
-      parts.push(CLEAR + `  ←/→ ${' '.repeat(4)}${cells}`);
-      parts.push(CLEAR + `  Enter apply · Esc cancel`);
-      process.stdout.write(parts.join('\n') + '\n');
-      drawn = true;
-    };
-
-    const cleanup = () => {
-      process.stdin.removeListener('keypress', onKey);
-      if (rl) {
-        try { rl.line = ''; } catch { /* older Node */ }
-        rl.resume();
-      }
+    const draw = () => {
+      const out = [];
+      if (first) { out.push(`  ${title}`); first = false; }
+      else out.push(`\x1b[${REASONING_LEVELS.length}A`);
+      REASONING_LEVELS.forEach((lv, i) => {
+        const bar = lv.label === 'Low' ? '●' : lv.label === 'Standard' ? '● ●' : '● ● ●';
+        const row = i === idx
+          ? `  ❯ ${lv.label.padEnd(9)} ${bar}  ${lv.hint}`
+          : `    ${lv.label.padEnd(9)} ${bar}  ${lv.hint}`;
+        out.push(CLEAR + row);
+      });
+      out.push(CLEAR + `  ↑/↓ move · Enter apply · Esc keep current`);
+      process.stdout.write(out.join('\n') + '\n');
     };
 
     const onKey = (str, key) => {
       if (!key) return;
-      if (key.name === 'right' || key.name === 'up' || str === '+') {
-        idx = Math.min(levels.length - 1, idx + 1);
+      if (key.name === 'up' || (key.ctrl && key.name === 'p')) {
+        idx = (idx - 1 + REASONING_LEVELS.length) % REASONING_LEVELS.length;
         draw();
-      } else if (key.name === 'left' || key.name === 'down' || str === '-') {
-        idx = Math.max(0, idx - 1);
+      } else if (key.name === 'down' || (key.ctrl && key.name === 'n')) {
+        idx = (idx + 1) % REASONING_LEVELS.length;
         draw();
       } else if (key.name === 'return' || key.name === 'enter') {
-        cleanup();
-        resolve(idx);
+        process.stdin.removeListener('keypress', onKey);
+        process.stdin.setRawMode(false);
+        resolve(REASONING_LEVELS[idx]);
       } else if (key.name === 'escape' || (key.ctrl && key.name === 'c')) {
-        cleanup();
-        resolve(-1);
+        process.stdin.removeListener('keypress', onKey);
+        process.stdin.setRawMode(false);
+        resolve(null);
       }
     };
 
-    if (rl) rl.pause();
     readline.emitKeypressEvents(process.stdin);
-    process.stdin.resume();
     process.stdin.setRawMode(true);
+    process.stdin.resume();
     process.stdin.on('keypress', onKey);
-    draw(true);
+    draw();
   });
 }

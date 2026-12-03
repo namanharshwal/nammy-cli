@@ -9,10 +9,10 @@ import { t, tc, separator, renderMarkdown, setTheme, getThemeName, THEME_NAMES, 
 import { AgentLoop } from '../agent/loop.js';
 import { SubagentManager } from '../agent/subagent.js';
 import { saveSession, loadSession, listSessions, clearSessions } from '../session/store.js';
-import { loadProjectInstructions, useModel } from '../config.js';
+import { loadProjectInstructions, useModel, saveConfig } from '../config.js';
 import { ChatDatabase } from '../database/index.js';
 import { NAMMY_DIAMOND } from './logo.js';
-import { arrowSelect, levelSlider } from './picker.js';
+import { arrowSelect, reasoningPicker, REASONING_LEVELS } from './picker.js';
 import { loadPromptHistory, recordPrompt, clearPromptHistory } from '../prompt-history/store.js';
 import { OpenAICompatibleProvider } from '../providers/openai.js';
 import { AnthropicProvider } from '../providers/anthropic.js';
@@ -45,18 +45,23 @@ export async function startChat({
     });
   }
 
-  const rl = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    prompt: '',
-    terminal: true,
-    // Persisted prompt history: ↑/↓ recalls previous prompts across sessions
-    history: loadPromptHistory(),
-    historySize: 500,
-  });
-  // While an arrow-picker menu is open, swallow any 'line' the paused
-  // interface might emit so leaked keys never reach the agent.
-  let picking = false;
+  // The chat readline is created/destroyed around arrow-pickers: two
+  // consumers on one stdin corrupt each other's display (especially on
+  // Windows), so pickers run with the interface fully closed.
+  let rl = null;
+  const createChatRl = () => {
+    const iface = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      prompt: '',
+      terminal: true,
+      // Persisted prompt history: ↑/↓ recalls previous prompts across sessions
+      history: loadPromptHistory(),
+      historySize: 500,
+    });
+    iface.on('line', onLine);
+    return iface;
+  };
 
   // Mutable provider holder: /model can swap providers live (cross-dialect);
   // the agent loop reads .current on every message.
@@ -82,17 +87,17 @@ export async function startChat({
     rl.setPrompt(t(`  ${tc('promptSymbol')} `, 'prompt'));
     rl.prompt();
   };
+  rl = createChatRl();
   prompt();
 
-  rl.on('line', async (line) => {
+  async function onLine(line) {
     const input = line.trim();
     if (!input) { prompt(); return; }
-    if (picking) { prompt(); return; } // keys leaked from an open picker
     recordPrompt(input);
 
     // ---- Slash commands ----
     if (input.startsWith('/')) {
-      await handleCommand(input, { providerHolder, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl, pickingRef: { get: () => picking, set: (v) => { picking = v; } }, prompt });
+      await handleCommand(input, { providerHolder, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl, prompt, rlManager });
       prompt();
       return;
     }
@@ -183,13 +188,15 @@ export async function startChat({
     }
 
     prompt();
-  });
+  }
 
-  rl.on('close', () => {
-    console.log('');
-    console.log(t('  ⚡ nammy-cli — goodbye!', 'accent'));
-    process.exit(0);
-  });
+  // rlManager: pickers run with the interface fully closed, then it is
+  // recreated (with the persisted history) so nothing fights over stdin.
+  // NOTE: never attach process.exit to rl 'close' — pickers close it too.
+  const rlManager = {
+    close: () => { if (rl) { try { rl.close(); } catch { /* already closed */ } rl = null; } },
+    reopen: () => { if (!rl) { rl = createChatRl(); } prompt(); },
+  };
 }
 
 function done(result) {
@@ -197,6 +204,68 @@ function done(result) {
 }
 
 // ---- Command handler ----
+/** Map the session's current maxTokens onto a reasoning-level index. */
+function currentLevelIdx(session) {
+  const cur = session?.maxTokens ?? 8192;
+  const idx = REASONING_LEVELS.findIndex((l) => l.maxTokens === cur);
+  return idx === -1 ? 1 : idx;
+}
+
+/** Live model catalog from the current provider (GET /models, 15s timeout). */
+async function fetchProviderModels(modelInfo) {
+  try {
+    const apiKey = process.env[modelInfo.apiKeyEnv];
+    const res = await fetch(`${modelInfo.endpoint.replace(/\/$/, '')}/models`, {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.data || []).map((m) => m.id).filter(Boolean).sort();
+  } catch {
+    return [];
+  }
+}
+
+/** Switch the CURRENT provider to a raw model id (live catalog selection). */
+function applyModelId(ctx, cfg, modelId, modelInfo) {
+  if (!modelId) return;
+  modelInfo.model = modelId;
+  if (cfg.models[modelInfo.name]) {
+    cfg.models[modelInfo.name].model = modelId;
+    saveConfig(cfg);
+  }
+  console.log(t(`  ✓ Model set to ${modelId} — active immediately.`, 'success'));
+}
+
+/** Reasoning-level picker (opens/closes rl) + apply to session and config. */
+async function applyReasoningLevel(ctx, cfg, modelInfo, session, level = null) {
+  let chosen = level;
+  if (!chosen) {
+    ctx.rlManager.close();
+    console.log('');
+    chosen = await reasoningPicker({
+      title: `Reasoning level  (current: ${session.maxTokens ?? 8192} tokens)`,
+      start: currentLevelIdx(session),
+    });
+    ctx.rlManager.reopen();
+    console.log('');
+  }
+  if (!chosen) {
+    console.log(t('  Level unchanged.', 'dim'));
+    return;
+  }
+  session.temperature = chosen.temperature;
+  session.maxTokens = chosen.maxTokens;
+  if (cfg.models[modelInfo.name]) {
+    cfg.models[modelInfo.name].temperature = chosen.temperature;
+    cfg.models[modelInfo.name].maxTokens = chosen.maxTokens;
+    const { saveConfig } = await import('../config.js');
+    saveConfig(cfg);
+  }
+  console.log(t(`  ✓ Reasoning level: ${chosen.label} — temperature ${chosen.temperature}, ${chosen.maxTokens} tokens`, 'success'));
+}
+
 /** Switch the live chat session to a configured model (any dialect). */
 function switchModel(ctx, cfg, targetName, modelInfo) {
   const m = cfg.models[targetName];
@@ -230,7 +299,8 @@ async function handleCommand(input, ctx) {
     case '/quit':
     case '/q':
     case '.exit':
-      rl.close();
+      console.log(t('  ⚡ nammy-cli — goodbye!', 'accent'));
+      process.exit(0);
       return;
 
     case '/help':
@@ -246,116 +316,132 @@ async function handleCommand(input, ctx) {
     }
 
     case '/model': {
-      // No args → interactive antigravity-style picker with level sliders.
-      const { loadConfig, saveConfig } = await import('../config.js');
+      const { loadConfig } = await import('../config.js');
       const cfg = loadConfig();
       const modelNames = Object.keys(cfg.models || {});
 
-      if (args.length === 0) {
-        if (modelNames.length === 0) {
-          console.log(t('  No models configured. Run: nammy model set <name> <dialect> <endpoint> <model> <apiKeyEnv>', 'dim'));
-          return;
-        }
-        ctx.pickingRef.set(true);
-        const items = modelNames.map((name) => {
-          const m = cfg.models[name];
-          const isCurrent = name === modelInfo.name;
-          return {
-            label: `${isCurrent ? '● ' : '○ '}${name}`,
-            hint: `${m.provider} · ${m.model}`,
-          };
-        });
-        items.push({ label: '⚙  Adjust levels', hint: 'temperature · reasoning depth' });
-        const startIdx = Math.max(0, modelNames.indexOf(modelInfo.name));
-        console.log('');
-        const choice = await arrowSelect({
-          title: `Select model (current: ${modelInfo.name})`,
-          items,
-          start: startIdx,
-          rl,
-        });
-        ctx.pickingRef.set(false);
-        console.log('');
-
-        if (choice === -1) { ctx.prompt(); return; }
-        if (choice === modelNames.length) {
-          await handleCommand('/levels', ctx);
-          ctx.prompt();
-          return;
-        }
-
-        const targetName = modelNames[choice];
-        if (targetName === modelInfo.name) {
-          console.log(t(`  📌 Already on ${targetName}`, 'dim'));
-          ctx.prompt();
-          return;
-        }
-        switchModel(ctx, cfg, targetName, modelInfo);
-        ctx.prompt();
-        return;
-      }
-
-      // /model use <name> still works for typed switching
+      // /model use <name> — typed switching still works
       if (args[0] === 'use' && args[1]) {
-        const targetName = args[1];
-        if (!cfg.models[targetName]) {
-          console.log(t(`  ✗ Unknown model '${targetName}'. Configured: ${modelNames.join(', ')}`, 'error'));
-          return;
+        const targetName = args.slice(1).join(' ');
+        if (cfg.models[targetName]) {
+          switchModel(ctx, cfg, targetName, modelInfo);
+        } else if (modelNames.length > 0) {
+          // treat as a raw model id for the CURRENT provider
+          applyModelId(ctx, cfg, targetName, modelInfo);
+        } else {
+          console.log(t(`  ✗ No configured models. Run: nammy model set <name> ...`, 'error'));
         }
-        switchModel(ctx, cfg, targetName, modelInfo);
         return;
       }
-      console.log(t('  Usage: /model  (interactive picker) · /model use <name>', 'dim'));
+
+      if (args.length > 0) {
+        console.log(t('  Usage: /model  (interactive picker) · /model use <name|model-id>', 'dim'));
+        return;
+      }
+
+      // ---- Interactive antigravity-style flow ----
+      if (modelNames.length === 0) {
+        console.log(t('  No models configured. Run: nammy model set <name> <dialect> <endpoint> <model> <apiKeyEnv>', 'dim'));
+        return;
+      }
+
+      ctx.rlManager.close();
+      console.log('');
+
+      // 1) model selection: configured models + live provider catalog
+      const items = modelNames.map((name) => {
+        const m = cfg.models[name];
+        const isCurrent = name === modelInfo.name;
+        return { label: `${isCurrent ? '● ' : '○ '}${name}`, hint: `${m.provider} · ${m.model}`, kind: 'configured', name };
+      });
+      items.push({ label: '🔍  Browse all models on this provider', hint: 'live catalog', kind: 'browse' });
+      items.push({ label: '⚙   Reasoning level', hint: 'Low / Standard / Deep', kind: 'levels' });
+
+      const choice = await arrowSelect({
+        title: `Model  (current: ${modelInfo.name})`,
+        items,
+        start: Math.max(0, modelNames.indexOf(modelInfo.name)),
+      });
+
+      if (choice === -1) { ctx.rlManager.reopen(); return; }
+
+      const picked = items[choice];
+
+      // Browse: fetch the provider's live catalog and pick from ALL models
+      let browseModelId = null;
+      if (picked.kind === 'browse') {
+        console.log(t(`  ⋯ fetching live catalog from ${modelInfo.endpoint} …`, 'dim'));
+        const catalog = await fetchProviderModels(modelInfo);
+        if (catalog.length === 0) {
+          ctx.rlManager.reopen();
+          console.log(t(`  ✗ Could not fetch the model catalog. Use /model use <model-id>.`, 'error'));
+          return;
+        }
+        const catItems = catalog.map((id) => ({
+          label: id,
+          hint: id === modelInfo.model ? 'current' : '',
+        }));
+        const ci = await arrowSelect({
+          title: `All models on ${modelInfo.name} (${catalog.length})`,
+          items: catItems,
+          start: Math.max(0, catalog.indexOf(modelInfo.model)),
+          hint: '↑/↓ move · Enter select · Esc cancel',
+        });
+        if (ci === -1) { ctx.rlManager.reopen(); return; }
+        browseModelId = catalog[ci];
+      }
+
+      // 2) reasoning level — antigravity asks it right after the model
+      let level = null;
+      if (picked.kind !== 'levels') {
+        level = await reasoningPicker({
+          title: `Reasoning level for ${picked.kind === 'browse' ? browseModelId : picked.name}`,
+          start: currentLevelIdx(session),
+        });
+      }
+
+      ctx.rlManager.reopen();
+      console.log('');
+
+      if (picked.kind === 'levels') {
+        await applyReasoningLevel(ctx, cfg, modelInfo, session);
+        return;
+      }
+
+      if (picked.kind === 'browse') {
+        applyModelId(ctx, cfg, browseModelId, modelInfo);
+      } else if (picked.name !== modelInfo.name) {
+        switchModel(ctx, cfg, picked.name, modelInfo);
+      } else {
+        console.log(t(`  📌 Already on ${picked.name}`, 'dim'));
+      }
+
+      if (level) {
+        session.temperature = level.temperature;
+        session.maxTokens = level.maxTokens;
+        if (cfg.models[modelInfo.name]) {
+          cfg.models[modelInfo.name].temperature = level.temperature;
+          cfg.models[modelInfo.name].maxTokens = level.maxTokens;
+          const { saveConfig } = await import('../config.js');
+          saveConfig(cfg);
+        }
+        console.log(t(`  ✓ Reasoning level: ${level.label} (${level.maxTokens} tokens)`, 'success'));
+      }
       return;
     }
 
     case '/levels': {
-      // Interactive level sliders for the CURRENT model, applied live.
-      const { loadConfig, saveConfig } = await import('../config.js');
+      const { loadConfig } = await import('../config.js');
       const cfg = loadConfig();
-      const TEMP_LEVELS = [
-        { label: 'Precision', value: 0.2, hint: 'exact code & facts' },
-        { label: 'Balanced', value: 0.4, hint: 'default accuracy' },
-        { label: 'Creative', value: 0.8, hint: 'brainstorming, prose' },
-      ];
-      const TOKEN_LEVELS = [
-        { label: 'Standard', value: 4096, hint: 'fast' },
-        { label: 'Deep', value: 8192, hint: 'thorough reasoning' },
-        { label: 'Maximum', value: 16384, hint: 'longest chains' },
-      ];
-      const curTempIdx = Math.max(0, TEMP_LEVELS.findIndex((l) => l.value === (session.temperature ?? 0.4)));
-      const curTokIdx = Math.max(0, TOKEN_LEVELS.findIndex((l) => l.value === (session.maxTokens ?? 8192)));
-
-      ctx.pickingRef.set(true);
+      ctx.rlManager.close();
       console.log('');
-      const tempIdx = await levelSlider({
-        title: 'Response style (temperature)',
-        levels: TEMP_LEVELS,
-        start: curTempIdx === -1 ? 1 : curTempIdx,
-        rl,
+      const level = await reasoningPicker({
+        title: `Reasoning level  (current: ${session.maxTokens ?? 8192} tokens)`,
+        start: currentLevelIdx(session),
       });
-      let tokIdx = -1;
-      if (tempIdx !== -1) {
-        tokIdx = await levelSlider({
-          title: 'Reasoning depth (max output tokens)',
-          levels: TOKEN_LEVELS,
-          start: curTokIdx === -1 ? 1 : curTokIdx,
-          rl,
-        });
-      }
-      ctx.pickingRef.set(false);
+      ctx.rlManager.reopen();
       console.log('');
-      if (tempIdx === -1) { console.log(t('  Levels unchanged.', 'dim')); ctx.prompt(); return; }
-      session.temperature = TEMP_LEVELS[tempIdx].value;
-      if (tokIdx !== -1) session.maxTokens = TOKEN_LEVELS[tokIdx].value;
-      if (cfg.models[modelInfo.name]) {
-        cfg.models[modelInfo.name].temperature = session.temperature;
-        if (tokIdx !== -1) cfg.models[modelInfo.name].maxTokens = session.maxTokens;
-        saveConfig(cfg);
-      }
-      console.log(t(`  ✓ Levels applied: temperature ${session.temperature} (${TEMP_LEVELS[tempIdx].label})`, 'success'));
-      if (tokIdx !== -1) console.log(t(`  ✓ Reasoning depth: ${session.maxTokens} tokens (${TOKEN_LEVELS[tokIdx].label})`, 'success'));
-      ctx.prompt();
+      if (level) await applyReasoningLevel(ctx, cfg, modelInfo, session, level);
       return;
     }
 
