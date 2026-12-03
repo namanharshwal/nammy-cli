@@ -92,19 +92,23 @@ export async function startChat({
       if (result.reasoningContent) {
         console.log('');
         console.log(t(`  💭 reasoning`, 'dim'));
-        const rLines = String(result.reasoningContent).split('\n').slice(0, 24);
-        for (const l of rLines) console.log(t(`  ${l.slice(0, 110)}`, 'dim'));
-        console.log(t('  ' + separator(60), 'border'));
+        const rText = String(result.reasoningContent);
+        const rLines = rText.split('\n');
+        const shown = rLines.slice(0, 24);
+        for (const l of shown) console.log(t(`  ${(l.length > 110 ? l.slice(0, 107) + '…' : l)}`, 'dim'));
+        if (rLines.length > 24) console.log(t(`  …(${rLines.length - 24} more lines)`, 'dim'));
+        else if (shown.length && shown[shown.length - 1].length > 110) console.log(t('  …', 'dim'));
+        console.log(t('  ' + separator(), 'border'));
       }
 
       // Render response
       const rendered = renderMarkdown(result.text || '(no response)');
       console.log('');
       console.log(t(`  🤖 nammy`, 'assistantName'));
-      console.log(t('  ' + separator(60), 'border'));
+      console.log(t('  ' + separator(), 'border'));
       const indented = rendered.split('\n').map(l => `  ${l}`).join('\n');
       console.log(indented);
-      console.log(t('  ' + separator(60), 'border'));
+      console.log(t('  ' + separator(), 'border'));
 
       // Show metadata
       const meta = [];

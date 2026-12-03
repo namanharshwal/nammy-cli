@@ -290,9 +290,14 @@ export function tc(colorKey) {
 }
 
 /**
- * Render a separator line
+ * Render a separator line.
+ * Accepts separator() / separator(80) / separator('─', 80) — a numeric first
+ * argument is always treated as the width, never the character.
  */
 export function separator(char = '─', width = 60) {
+  if (typeof char === 'number') { width = char; char = '─'; }
+  if (typeof char !== 'string' || char.length === 0) char = '─';
+  width = Number.isFinite(width) && width > 0 ? Math.floor(width) : 60;
   if (!areColorsEnabled()) return char.repeat(width);
   return currentTheme.colors.border + char.repeat(width) + ANSI.reset;
 }
