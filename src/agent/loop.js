@@ -13,6 +13,13 @@ import { MCPManager } from '../mcp/client.js';
 import { MemoryStore } from '../memory/store.js';
 import { c } from '../ui/index.js';
 import { ChatDatabase } from '../database/index.js';
+import { snapshotFile } from '../checkpoints/store.js';
+import { isAbsolute, join as joinPath } from 'node:path';
+
+/** Absolute-path resolution shared by checkpointing (same rule as file tools). */
+function resolveTargetPath(p, workdir) {
+  return isAbsolute(p) ? p : joinPath(workdir, p);
+}
 
 const SYSTEM_PROMPT_TEMPLATE = `You are nammy, a complete agentic terminal CLI assistant. You help users accomplish tasks by reasoning deeply, calling tools, observing results, and iterating until the task is fully complete and verified.
 
@@ -239,6 +246,20 @@ export class AgentLoop {
       this.onToolCall?.(name, input, result);
       return result;
     }
+    // Checkpoint files BEFORE mutation so /undo can restore the prior state.
+    const CHECKPOINT_TOOLS = new Set(['write', 'edit', 'rm', 'mv']);
+    if (CHECKPOINT_TOOLS.has(name)) {
+      try {
+        const targets = [];
+        if (name === 'mv') targets.push(input?.source);
+        else targets.push(input?.path);
+        for (const p of targets) {
+          if (!p) continue;
+          snapshotFile(resolveTargetPath(p, this.workdir), this.chatDb?.currentConvId || null);
+        }
+      } catch { /* checkpointing must never break the tool call */ }
+    }
+
     // Handle MCP tools
     if (name.startsWith('mcp__')) {
       try {

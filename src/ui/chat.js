@@ -359,6 +359,17 @@ async function handleCommand(input, ctx) {
       return;
     }
 
+    case '/undo': {
+      const { undoLatest } = await import('../checkpoints/store.js');
+      const entry = undoLatest();
+      if (!entry) {
+        console.log(t('  Nothing to undo — no checkpoints.', 'dim'));
+        return;
+      }
+      console.log(t(`  ↩️  Restored ${entry.file} (checkpoint from ${entry.timestamp})`, 'success'));
+      return;
+    }
+
     case '/plan': {
       const on = args[0] === 'on' ? true : args[0] === 'off' ? false : !session.planMode;
       session.planMode = on;
@@ -630,6 +641,7 @@ function printHelp() {
     ['/session [list|clear|switch]', 'Manage sessions'],
     ['/theme [name]', 'Switch color theme'],
     ['/plan [on|off]', 'Plan mode: read-only investigation, then approve'],
+    ['/undo', 'Restore the last checkpointed file'],
     ['/tools', 'List all available tools'],
     ['/stats', 'Show database statistics'],
     ['/export [json|markdown]', 'Export conversation history'],

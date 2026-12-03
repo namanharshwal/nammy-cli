@@ -196,6 +196,14 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream,
   if (cmd === 'huggingface') return handleHuggingFaceCommand(args);
   if (cmd === 'costMgmt') return handleCostMgmtCommand(args);
   if (cmd === 'history') return handleHistoryCommand(args);
+  if (cmd === 'undo') {
+    const { undoLatest } = await import('./checkpoints/store.js');
+    const entry = undoLatest();
+    if (!entry) { console.log('Nothing to undo — no checkpoints recorded.'); return; }
+    console.log(`${c('Restored:', 'green')} ${entry.file}`);
+    console.log(`${c('Checkpoint from:', 'dim')} ${entry.timestamp}`);
+    return;
+  }
   if (cmd === 'theme') return handleThemeCommand(args);
 
   // --- chat ---
