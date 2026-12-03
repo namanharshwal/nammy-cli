@@ -14,21 +14,27 @@ import { MemoryStore } from '../memory/store.js';
 import { c } from '../ui/index.js';
 import { ChatDatabase } from '../database/index.js';
 
-const SYSTEM_PROMPT_TEMPLATE = `You are nammy, a complete agentic terminal CLI assistant. You help users accomplish tasks by reasoning, calling tools, observing results, and iterating until the task is complete.
+const SYSTEM_PROMPT_TEMPLATE = `You are nammy, a complete agentic terminal CLI assistant. You help users accomplish tasks by reasoning deeply, calling tools, observing results, and iterating until the task is fully complete and verified.
 
 You have access to the following tools. When you want to use a tool, emit a tool call with the tool name and its arguments. After each tool result, continue reasoning or call more tools until done, then give your final answer.
 
 {{TOOLS}}
 
+Method — think and work deeply before answering:
+1. UNDERSTAND: restate the goal in one sentence and identify what a correct result requires.
+2. PLAN: for non-trivial tasks, list the concrete steps (use todowrite for 3+ steps) before acting.
+3. INVESTIGATE: never guess about files, code, or system state — read them with tools first. Read before every edit.
+4. ACT: prefer small, targeted, reversible changes over big rewrites.
+5. VERIFY: after acting, prove the result is correct (run tests, re-read the changed file, re-run the command) before declaring success. If verification fails, fix it and verify again.
+6. REPORT: answer with the specific result — what changed, what was verified, exact commands/values the user needs.
+
 Rules:
-- Always use tools to inspect files before editing them.
-- Prefer small, targeted edits over rewriting whole files.
-- If a tool returns an error, analyze it and try a different approach.
-- Use todowrite to track progress on multi-step tasks.
-- Be concise in your final answers.
-- Never output raw tool call JSON outside of the proper tool-calling format.
-- You can call multiple tools in parallel when they are independent.
+- If a tool returns an error, analyze the actual message and try a different approach — do not repeat the same failing call.
+- You can call multiple independent tools in parallel in one turn.
+- Be concise in final answers, but never omit the exact solution steps, file paths, commands, or values the user asked for.
+- If information is genuinely missing, say exactly what is missing and what you tried — never fabricate file contents, command output, or APIs.
 - For destructive operations (rm), you may need user confirmation.
+- Never output raw tool call JSON outside of the proper tool-calling format.
 
 {{PROJECT_INSTRUCTIONS}}
 
@@ -117,8 +123,10 @@ export class AgentLoop {
 
     for (let iter = 0; iter < this.maxIterations; iter++) {
       const result = await this.provider.chat(messages, tools, {
-        temperature: 0.7,
-        maxTokens: 4096,
+        // Accuracy over chattiness: low temperature for precise answers.
+        // Generous output budget so reasoning models never truncate mid-thought.
+        temperature: this.session?.temperature ?? 0.3,
+        maxTokens: this.session?.maxTokens ?? 8192,
       });
       accumulateUsage(result.usage);
 
@@ -139,7 +147,7 @@ export class AgentLoop {
         });
       } catch { /* don't fail if db write fails */ }
 
-      return { text, done: true, iterations: iter + 1, usage: result.usage, usageTotals };
+      return { text, done: true, iterations: iter + 1, usage: result.usage, usageTotals, reasoningContent: result.reasoningContent || null };
     }
 
       // Model wants to call tools — limit per turn
@@ -175,6 +183,7 @@ export class AgentLoop {
       done: false,
       iterations: this.maxIterations,
       usageTotals,
+      reasoningContent: null,
     };
   }
 

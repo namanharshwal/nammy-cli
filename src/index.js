@@ -815,6 +815,8 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
   const workdir = getWorkdir(config);
   const projectInstructions = loadProjectInstructions(workdir);
   const session = AgentLoop.createSession(workdir, config.maxIterations, projectInstructions);
+  session.temperature = config.temperature;
+  session.maxTokens = config.maxTokens;
 
   // Resume a previous conversation if requested
   let chatDb = new ChatDatabase();
@@ -852,10 +854,17 @@ async function handleSingleShot(config, prompt, modelOverride, providerOverride,
   const workdir = getWorkdir(config);
   const projectInstructions = loadProjectInstructions(workdir);
   const session = AgentLoop.createSession(workdir, config.maxIterations, projectInstructions);
+  session.temperature = config.temperature;
+  session.maxTokens = config.maxTokens;
   try {
-    const { text, done, iterations } = await new AgentLoop({
+    const { text, done, iterations, reasoningContent } = await new AgentLoop({
       provider, modelInfo, session, maxIterations: config.maxIterations, stream, mcpManager, memory, confirmCallback,
     }).run(prompt);
+    if (reasoningContent) {
+      console.log(c(`── 💭 reasoning ──`, 'dim'));
+      console.log(c(String(reasoningContent).slice(0, 4000), 'dim'));
+      console.log(c('── answer ──', 'dim'));
+    }
     console.log(text);
     if (!done) {
       console.error(`\n(stopped after ${iterations} iterations — task may not be complete)`);

@@ -88,6 +88,15 @@ export async function startChat({
 
       spinner.stop();
 
+      // Render reasoning trace (deep-thinking models), dimmed and capped
+      if (result.reasoningContent) {
+        console.log('');
+        console.log(t(`  💭 reasoning`, 'dim'));
+        const rLines = String(result.reasoningContent).split('\n').slice(0, 24);
+        for (const l of rLines) console.log(t(`  ${l.slice(0, 110)}`, 'dim'));
+        console.log(t('  ' + separator(60), 'border'));
+      }
+
       // Render response
       const rendered = renderMarkdown(result.text || '(no response)');
       console.log('');
@@ -100,7 +109,8 @@ export async function startChat({
       // Show metadata
       const meta = [];
       if (result.iterations > 1) meta.push(`${result.iterations} iterations`);
-      if (result.usage) meta.push(`${result.usage.totalTokens || result.usage.total_tokens || '?'} tokens`);
+      if (result.usageTotals) meta.push(`${result.usageTotals.total} tokens`);
+      else if (result.usage) meta.push(`${result.usage.totalTokens || result.usage.total_tokens || '?'} tokens`);
       if (!done(result)) meta.push(`incomplete`);
       if (meta.length) console.log(t(`  ${meta.join(' · ')}`, 'dim'));
       console.log('');
@@ -332,45 +342,48 @@ async function handleCommand(input, ctx) {
         return;
       }
 
-      // Switch to a specific model
+      // Switch to a specific model — verified instantly via the free
+      // GET /models list instead of a slow, token-burning chat test call.
       if (action === 'use' && args[1]) {
         const newModel = args.slice(1).join(' ');
         const spinner = new Spinner(t(`  Switching to ${newModel}…`, 'spinner'));
         spinner.start();
+        let verified = null; // true | false | 'unverified'
         try {
-          // Verify the model exists by making a test call
-          const testRes = await fetch(`${endpoint}/chat/completions`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-            body: JSON.stringify({
-              model: newModel,
-              messages: [{ role: 'user', content: 'hi' }],
-              max_tokens: 5,
-            }),
+          const listRes = await fetch(`${endpoint}/models`, {
+            headers: { 'Authorization': `Bearer ${apiKey}` },
+            signal: AbortSignal.timeout(15000),
           });
-          spinner.stop();
-          if (testRes.status === 200) {
-            // Update config file
-            const { loadConfig, saveConfig } = await import('../config.js');
-            const cfg = loadConfig();
-            if (cfg.models[modelInfo.name]) {
-              cfg.models[modelInfo.name].model = newModel;
-              saveConfig(cfg);
-            }
-            // Update current session
-            modelInfo.model = newModel;
-            console.log(t(`  ✓ Switched to model: ${newModel}`, 'success'));
-            console.log(t(`  ✓ Config updated. Start a new chat to use the new model.`, 'dim'));
+          if (listRes.ok) {
+            const data = await listRes.json();
+            const ids = new Set((data.data || []).map((m) => m.id));
+            verified = ids.size === 0 ? 'unverified' : ids.has(newModel);
           } else {
-            const errText = await testRes.text().catch(() => '');
-            console.log(t(`  ✗ Model '${newModel}' not available (HTTP ${testRes.status})`, 'error'));
-            if (errText) console.log(t(`  ${errText.slice(0, 200)}`, 'dim'));
-            console.log(t(`  Tip: /nvidia-api list to see available models`, 'dim'));
+            verified = 'unverified'; // provider without /models — don't block switching
           }
-        } catch (err) {
-          spinner.stop();
-          console.log(t(`  ❌ Error: ${err.message}`, 'error'));
+        } catch {
+          verified = 'unverified';
         }
+        spinner.stop();
+
+        if (verified === false) {
+          console.log(t(`  ✗ Model '${newModel}' is not in ${modelInfo.name}'s model list`, 'error'));
+          console.log(t(`  Tip: /nvidia-api list to see available models`, 'dim'));
+          return;
+        }
+
+        // Update config file
+        const { loadConfig, saveConfig } = await import('../config.js');
+        const cfg = loadConfig();
+        if (cfg.models[modelInfo.name]) {
+          cfg.models[modelInfo.name].model = newModel;
+          saveConfig(cfg);
+        }
+        // Update current session
+        modelInfo.model = newModel;
+        console.log(t(`  ✓ Switched to model: ${newModel}`, 'success'));
+        if (verified === 'unverified') console.log(t(`  ⚠ Could not verify against /models (switched anyway)`, 'dim'));
+        console.log(t(`  ✓ Config updated — the new model is active immediately.`, 'dim'));
         return;
       }
 

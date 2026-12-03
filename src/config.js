@@ -31,6 +31,8 @@ const DEFAULT_CONFIG = {
   workdir: process.cwd(),
   maxIterations: 50,
   maxToolCallsPerTurn: 10,
+  temperature: 0.3,
+  maxTokens: 8192,
   stream: false,
   confirmDestructive: true,
   createdAt: new Date().toISOString(),
