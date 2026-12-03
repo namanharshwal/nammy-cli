@@ -101,7 +101,7 @@ function installGlobalGuards() {
   });
 }
 
-export async function boot({ cmd, args, modelOverride, providerOverride, stream }) {
+export async function boot({ cmd, args, modelOverride, providerOverride, stream, plan }) {
   installGlobalGuards();
   const config = loadConfig();
   const memory = new MemoryStore();
@@ -206,13 +206,13 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream 
       resumeId = args[resumeIdx + 1];
       args.splice(resumeIdx, 2);
     }
-    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId);
+    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan);
   }
 
   // --- single-shot prompt ---
   if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt','history','theme'].includes(cmd))) {
     const prompt = [cmd, ...args].filter(Boolean).join(' ');
-    return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback);
+    return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan);
   }
 
   console.log('nammy: unknown command. Run `nammy --help` for usage.');
@@ -808,7 +808,7 @@ function handleScaffoldCommand(args) {
 // ============================================================================
 // CHAT
 // ============================================================================
-async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId) {
+async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);
@@ -817,6 +817,7 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
   const session = AgentLoop.createSession(workdir, config.maxIterations, projectInstructions);
   session.temperature = config.temperature;
   session.maxTokens = config.maxTokens;
+  if (plan) session.planMode = true;
 
   // Resume a previous conversation if requested
   let chatDb = new ChatDatabase();
@@ -847,7 +848,7 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
 // ============================================================================
 // SINGLE-SHOT
 // ============================================================================
-async function handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback) {
+async function handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);
@@ -856,16 +857,33 @@ async function handleSingleShot(config, prompt, modelOverride, providerOverride,
   const session = AgentLoop.createSession(workdir, config.maxIterations, projectInstructions);
   session.temperature = config.temperature;
   session.maxTokens = config.maxTokens;
+  if (plan) session.planMode = true;
+  let streamedText = false;
+  let streamedReasoning = false;
   try {
     const { text, done, iterations, reasoningContent } = await new AgentLoop({
       provider, modelInfo, session, maxIterations: config.maxIterations, stream, mcpManager, memory, confirmCallback,
+      onReasoning: (delta) => {
+        if (streamedText) return;
+        if (!streamedReasoning) { process.stdout.write('\n'); streamedReasoning = true; }
+        process.stdout.write(c(String(delta).replace(/\n+/g, ' '), 'dim'));
+      },
+      onToken: (delta) => {
+        if (streamedReasoning) { process.stdout.write('\n'); streamedReasoning = false; }
+        if (!streamedText) { process.stdout.write('\n'); streamedText = true; }
+        process.stdout.write(delta);
+      },
     }).run(prompt);
-    if (reasoningContent) {
-      console.log(c(`── 💭 reasoning ──`, 'dim'));
-      console.log(c(String(reasoningContent).slice(0, 4000), 'dim'));
-      console.log(c('── answer ──', 'dim'));
+    if (streamedText) {
+      process.stdout.write('\n');
+    } else {
+      if (reasoningContent) {
+        console.log(c(`── 💭 reasoning ──`, 'dim'));
+        console.log(c(String(reasoningContent).slice(0, 4000), 'dim'));
+        console.log(c('── answer ──', 'dim'));
+      }
+      console.log(text);
     }
-    console.log(text);
     if (!done) {
       console.error(`\n(stopped after ${iterations} iterations — task may not be complete)`);
       process.exitCode = 1;

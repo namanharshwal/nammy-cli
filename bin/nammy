@@ -58,6 +58,7 @@ async function main() {
   let modelOverride = null;
   let providerOverride = null;
   let stream = false;
+  let plan = false;
   const rest = [];
   for (let i = 1; i < argv.length; i++) {
     if (argv[i] === '--model' && i + 1 < argv.length) {
@@ -68,13 +69,15 @@ async function main() {
       i++;
     } else if (argv[i] === '--stream') {
       stream = true;
+    } else if (argv[i] === '--plan') {
+      plan = true;
     } else {
       rest.push(argv[i]);
     }
   }
 
   const { boot } = await import('../src/index.js');
-  await boot({ cmd, args: rest, modelOverride, providerOverride, stream });
+  await boot({ cmd, args: rest, modelOverride, providerOverride, stream, plan });
 }
 
 main().catch((err) => {

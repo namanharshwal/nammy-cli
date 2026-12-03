@@ -70,8 +70,8 @@ export async function startChat({
 
   // ---- Header ----
   console.log(NAMMY_DIAMOND);
-  console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}`, 'header'));
-  console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}`, 'dim'));
+  console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}${session.planMode ? '  🔒 PLAN MODE (read-only)' : ''}`, 'header'));
+  console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}${stream ? '  (streaming)' : ''}`, 'dim'));
   if (projectInstructions) console.log(t(`  📄 Project instructions loaded (NAMMY.md)`, 'dim'));
   console.log(t('  ' + separator(), 'border'));
   console.log('');
@@ -98,39 +98,69 @@ export async function startChat({
     }
 
     // ---- Regular task ----
-    const spinner = new Spinner(t('  thinking…', 'spinner'));
-    spinner.start();
+    const useStreaming = !!stream;
+    let streamedReasoning = false;
+    let streamedText = false;
+    const spinner = useStreaming ? null : new Spinner(t('  thinking…', 'spinner'));
+    if (spinner) spinner.start();
+
+    const showToolLine = (name, input, res) => {
+      if (spinner) spinner.stop();
+      let brief = '';
+      const firstVal = input && typeof input === 'object' ? (input.command || input.path || input.pattern || input.url || '') : '';
+      if (firstVal) brief = String(firstVal).slice(0, 60);
+      const tail = res?.error ? t(` → ${String(res.error).slice(0, 70)}`, 'error') : '';
+      console.log(t(`  🔧 ${name}${brief ? ` — ${brief}` : ''}${tail}`, 'dim'));
+      if (spinner) spinner.start();
+    };
 
     try {
       const result = await new AgentLoop({
         provider: providerHolder.current, modelInfo, session,
         maxIterations: session.maxIterations,
         stream, mcpManager, memory, confirmCallback, chatDb,
+        onReasoning: (delta) => {
+          if (spinner) spinner.stop();
+          if (!streamedReasoning) { process.stdout.write(t('\n  💭 ', 'dim')); streamedReasoning = true; }
+          process.stdout.write(t(String(delta).replace(/\n+/g, ' '), 'dim'));
+        },
+        onToken: (delta) => {
+          if (spinner) spinner.stop();
+          if (streamedReasoning) { process.stdout.write('\n'); streamedReasoning = false; }
+          if (!streamedText) { process.stdout.write('\n'); streamedText = true; }
+          process.stdout.write(delta);
+        },
+        onToolCall: showToolLine,
       }).run(input);
 
-      spinner.stop();
+      if (spinner) spinner.stop();
 
-      // Render reasoning trace (deep-thinking models), dimmed and capped
-      if (result.reasoningContent) {
+      // When tokens streamed live they are already on screen — skip re-render.
+      if (!streamedText) {
+        // Render reasoning trace (deep-thinking models), dimmed and capped
+        if (result.reasoningContent) {
+          console.log('');
+          console.log(t(`  💭 reasoning`, 'dim'));
+          const rText = String(result.reasoningContent);
+          const rLines = rText.split('\n');
+          const shown = rLines.slice(0, 24);
+          for (const l of shown) console.log(t(`  ${(l.length > 110 ? l.slice(0, 107) + '…' : l)}`, 'dim'));
+          if (rLines.length > 24) console.log(t(`  …(${rLines.length - 24} more lines)`, 'dim'));
+          else if (shown.length && shown[shown.length - 1].length > 110) console.log(t('  …', 'dim'));
+          console.log(t('  ' + separator(), 'border'));
+        }
+
+        // Render response
+        const rendered = renderMarkdown(result.text || '(no response)');
         console.log('');
-        console.log(t(`  💭 reasoning`, 'dim'));
-        const rText = String(result.reasoningContent);
-        const rLines = rText.split('\n');
-        const shown = rLines.slice(0, 24);
-        for (const l of shown) console.log(t(`  ${(l.length > 110 ? l.slice(0, 107) + '…' : l)}`, 'dim'));
-        if (rLines.length > 24) console.log(t(`  …(${rLines.length - 24} more lines)`, 'dim'));
-        else if (shown.length && shown[shown.length - 1].length > 110) console.log(t('  …', 'dim'));
+        console.log(t(`  🤖 nammy`, 'assistantName'));
         console.log(t('  ' + separator(), 'border'));
+        const indented = rendered.split('\n').map(l => `  ${l}`).join('\n');
+        console.log(indented);
+        console.log(t('  ' + separator(), 'border'));
+      } else {
+        process.stdout.write('\n\n');
       }
-
-      // Render response
-      const rendered = renderMarkdown(result.text || '(no response)');
-      console.log('');
-      console.log(t(`  🤖 nammy`, 'assistantName'));
-      console.log(t('  ' + separator(), 'border'));
-      const indented = rendered.split('\n').map(l => `  ${l}`).join('\n');
-      console.log(indented);
-      console.log(t('  ' + separator(), 'border'));
 
       // Show metadata
       const meta = [];
@@ -326,6 +356,19 @@ async function handleCommand(input, ctx) {
       console.log(t(`  ✓ Levels applied: temperature ${session.temperature} (${TEMP_LEVELS[tempIdx].label})`, 'success'));
       if (tokIdx !== -1) console.log(t(`  ✓ Reasoning depth: ${session.maxTokens} tokens (${TOKEN_LEVELS[tokIdx].label})`, 'success'));
       ctx.prompt();
+      return;
+    }
+
+    case '/plan': {
+      const on = args[0] === 'on' ? true : args[0] === 'off' ? false : !session.planMode;
+      session.planMode = on;
+      if (on) {
+        console.log(t('  🔒 PLAN MODE — read-only investigation. Mutating tools are blocked.', 'error'));
+        console.log(t('  The agent will produce a precise execution plan for your approval.', 'dim'));
+        console.log(t('  Run /plan (or /plan off) to exit and execute.', 'dim'));
+      } else {
+        console.log(t('  ✅ Plan mode OFF — full execution enabled.', 'success'));
+      }
       return;
     }
 
@@ -586,6 +629,7 @@ function printHelp() {
     ['/memory [list|get|set|clear]', 'Manage persistent memory'],
     ['/session [list|clear|switch]', 'Manage sessions'],
     ['/theme [name]', 'Switch color theme'],
+    ['/plan [on|off]', 'Plan mode: read-only investigation, then approve'],
     ['/tools', 'List all available tools'],
     ['/stats', 'Show database statistics'],
     ['/export [json|markdown]', 'Export conversation history'],

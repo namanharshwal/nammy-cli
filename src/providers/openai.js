@@ -2,7 +2,8 @@
  * OpenAI-compatible chat/completions provider.
  * Works with: NVIDIA build (build.nvidia.com), OpenAI API, and any
  * OpenAI-compatible proxy endpoint (POST /v1/chat/completions).
- * Supports function-calling tools via the standard `tools` parameter.
+ * Supports function-calling tools via the standard `tools` parameter,
+ * and true SSE token streaming (opts.stream + opts.onToken).
  */
 
 import { BaseProvider, fetchWithRetry } from './base.js';
@@ -52,6 +53,38 @@ function parseToolCalls(message) {
   });
 }
 
+/** Accumulate streamed tool_call deltas (indexed fragments) into calls. */
+function accToolCalls(acc, deltaToolCalls) {
+  for (const d of deltaToolCalls || []) {
+    const i = d.index ?? 0;
+    if (!acc[i]) acc[i] = { id: '', name: '', args: '' };
+    if (d.id) acc[i].id = d.id;
+    if (d.function?.name) acc[i].name += d.function.name;
+    if (d.function?.arguments) acc[i].args += d.function.arguments;
+  }
+}
+
+/**
+ * Consume an SSE body: yields complete `data:` payload strings.
+ * Handles CRLF, multi-line events, [DONE], and provider keep-alives.
+ */
+async function* sseData(body) {
+  const decoder = new TextDecoder();
+  let buf = '';
+  for await (const chunk of body) {
+    buf += decoder.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, nl).replace(/\r$/, '');
+      buf = buf.slice(nl + 1);
+      if (!line.startsWith('data:')) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === '[DONE]') continue;
+      yield payload;
+    }
+  }
+}
+
 export class OpenAICompatibleProvider extends BaseProvider {
   constructor(config) {
     super(config);
@@ -60,13 +93,14 @@ export class OpenAICompatibleProvider extends BaseProvider {
 
   async chat(messages, tools, opts = {}) {
     const apiKey = this.getApiKey();
+    const wantsStream = !!opts.stream;
 
     const body = {
       model: this.model,
       messages: toAPIMessages(messages),
       temperature: opts.temperature ?? 0.7,
       max_tokens: opts.maxTokens ?? 4096,
-      stream: false,
+      stream: wantsStream,
     };
 
     if (tools && tools.length > 0) {
@@ -83,19 +117,67 @@ export class OpenAICompatibleProvider extends BaseProvider {
       body: JSON.stringify(body),
     });
 
-    const data = await res.json();
-    const choice = data.choices?.[0];
-    if (!choice) throw new Error(`Provider ${this.name} returned no choices`);
+    if (!wantsStream || !res.body) {
+      const data = await res.json();
+      const choice = data.choices?.[0];
+      if (!choice) throw new Error(`Provider ${this.name} returned no choices`);
+      const message = choice.message || {};
+      return {
+        text: message.content || '',
+        toolCalls: parseToolCalls(message),
+        finishReason: choice.finish_reason || 'stop',
+        usage: data.usage || null,
+        reasoningContent: message.reasoning_content || message.reasoning || null,
+        model: data.model || this.model,
+      };
+    }
 
-    const message = choice.message || {};
+    // ---- SSE streaming ----
+    let text = '';
+    let reasoning = '';
+    let finishReason = 'stop';
+    let model = this.model;
+    let usage = null;
+    const toolAcc = [];
+
+    for await (const payload of sseData(res.body)) {
+      let evt;
+      try { evt = JSON.parse(payload); } catch { continue; } // skip keep-alives
+      if (evt.usage) usage = evt.usage;
+      if (evt.model) model = evt.model;
+      const choice = evt.choices?.[0];
+      if (!choice) continue;
+      if (choice.finish_reason) finishReason = choice.finish_reason;
+      const delta = choice.delta || {};
+      if (delta.reasoning_content) {
+        reasoning += delta.reasoning_content;
+        opts.onReasoning?.(delta.reasoning_content);
+      } else if (delta.reasoning) {
+        reasoning += delta.reasoning;
+        opts.onReasoning?.(delta.reasoning);
+      }
+      if (delta.content) {
+        text += delta.content;
+        opts.onToken?.(delta.content);
+      }
+      if (delta.tool_calls) accToolCalls(toolAcc, delta.tool_calls);
+    }
+
+    const toolCalls = toolAcc.map((tc, i) => {
+      let input = {};
+      if (tc.args && tc.args.trim()) {
+        try { input = JSON.parse(tc.args); } catch { input = { _raw: tc.args }; }
+      }
+      return { id: tc.id || `call_${Date.now()}_${i}`, name: tc.name, input };
+    });
 
     return {
-      text: message.content || '',
-      toolCalls: parseToolCalls(message),
-      finishReason: choice.finish_reason || 'stop',
-      usage: data.usage || null,
-      reasoningContent: message.reasoning_content || message.reasoning || null,
-      model: data.model || this.model,
+      text,
+      toolCalls,
+      finishReason,
+      usage,
+      reasoningContent: reasoning || null,
+      model,
     };
   }
 }

@@ -41,6 +41,14 @@ Rules:
 {{MEMORY}}
 `;
 
+/** Tools blocked in plan mode (read-only investigation). */
+const PLAN_MODE_BLOCKED = new Set([
+  'write', 'edit', 'bash', 'rm', 'mv', 'cp', 'chmod', 'mkdir',
+  'docker', 'db', 'ssh', 'github', 'pkg', 'deploy', 'build', 'lint', 'test',
+  'curl', 'fetch', 'dotenv', 'secret', 'scaffold', 'webhook', 'task', 'backup',
+  'git', 'env', 'filewatch',
+]);
+
 /** Cap tool results entering the model context; keeps huge outputs from blowing the window. */
 const MAX_TOOL_RESULT_CHARS = 60_000;
 function truncateToolResult(result) {
@@ -56,13 +64,16 @@ function truncateToolResult(result) {
 }
 
 export class AgentLoop {
-  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb }) {
+  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb, onToken, onReasoning, onToolCall }) {
     this.provider = provider;
     this.modelInfo = modelInfo;
     this.session = session;
     this.maxIterations = maxIterations || 50;
     this.maxToolCallsPerTurn = maxToolCallsPerTurn || 10;
     this.stream = stream || false;
+    this.onToken = onToken || null;
+    this.onReasoning = onReasoning || null;
+    this.onToolCall = onToolCall || null;
     this.mcpManager = mcpManager;
     this.memory = memory;
     this.confirmCallback = confirmCallback;
@@ -111,6 +122,10 @@ export class AgentLoop {
       ? `\n## Project Instructions (NAMMY.md / CLAUDE.md):\n${this.session.projectInstructions}`
       : '';
 
+    const planModeNotice = this.session?.planMode
+      ? `\n## PLAN MODE ACTIVE (read-only)\nInvestigate freely with read tools, then produce a precise, step-by-step execution plan. All state-mutating tools are BLOCKED and will refuse. Do not attempt changes; describe exactly what you WOULD change (files, commands, diffs) so the user can approve with /plan off and re-run.`
+      : '';
+
     const memoryFacts = this.memory?.list?.() || [];
     const memoryText = memoryFacts.length > 0
       ? `\n## Persistent Memory:\n${memoryFacts.map((m) => `- ${m.key}: ${m.value}`).join('\n')}`
@@ -118,7 +133,7 @@ export class AgentLoop {
 
     const systemPrompt = SYSTEM_PROMPT_TEMPLATE
       .replace('{{TOOLS}}', toolDescriptions)
-      .replace('{{PROJECT_INSTRUCTIONS}}', projectInstructions)
+      .replace('{{PROJECT_INSTRUCTIONS}}', projectInstructions + planModeNotice)
       .replace('{{MEMORY}}', memoryText);
 
     const messages = [
@@ -144,7 +159,11 @@ export class AgentLoop {
         // Generous output budget so reasoning models never truncate mid-thought.
         temperature: this.session?.temperature ?? 0.3,
         maxTokens: this.session?.maxTokens ?? 8192,
+        stream: this.stream,
+        onToken: this.onToken,
+        onReasoning: this.onReasoning,
       });
+      if (this.stream && this.onToken) result.streamed = true;
       accumulateUsage(result.usage);
 
     // If plain text response, we're done
@@ -210,6 +229,16 @@ export class AgentLoop {
     const start = Date.now();
 
     let result;
+    // Plan mode: read-only investigation — mutating tools are refused.
+    if (this.session?.planMode && PLAN_MODE_BLOCKED.has(name)) {
+      result = {
+        error: `Blocked: plan mode is active (read-only). Tool '${name}' mutates state. Investigate, produce a plan, and let the user approve execution (/plan off).`,
+        planModeBlocked: true,
+      };
+      try { this.chatDb.addToolCall(name, input, result, 0); } catch { /* best effort */ }
+      this.onToolCall?.(name, input, result);
+      return result;
+    }
     // Handle MCP tools
     if (name.startsWith('mcp__')) {
       try {
@@ -230,6 +259,8 @@ export class AgentLoop {
     try {
       this.chatDb.addToolCall(name, input, result, Date.now() - start);
     } catch { /* don't fail the tool call if db write fails */ }
+
+    this.onToolCall?.(name, input, result);
 
     return result;
   }
