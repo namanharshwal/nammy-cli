@@ -24,6 +24,12 @@ export class MCPClient {
 
   connect() {
     return new Promise((resolve, reject) => {
+      // Handshake deadline: a wedged MCP server must not hang the agent.
+      const timer = setTimeout(() => {
+        try { this.process?.kill(); } catch { /* already dead */ }
+        reject(new Error(`MCP server '${this.name}' timed out during handshake (15s)`));
+      }, 15_000);
+      const finish = (fn, val) => { clearTimeout(timer); fn(val); };
       try {
         this.process = spawn(this.command, this.args, {
           env: this.env,
@@ -41,7 +47,7 @@ export class MCPClient {
 
         this.process.on('error', (err) => {
           this.connected = false;
-          reject(err);
+          finish(reject, err);
         });
 
         this.process.on('exit', () => {
@@ -65,11 +71,11 @@ export class MCPClient {
               parameters: t.inputSchema || { type: 'object', properties: {} },
             }));
             if (this.onToolList) this.onToolList(this.tools);
-            resolve();
+            finish(resolve);
           })
-          .catch(reject);
+          .catch((err) => finish(reject, err));
       } catch (err) {
-        reject(err);
+        finish(reject, err);
       }
     });
   }
@@ -126,16 +132,23 @@ export class MCPClient {
 export class MCPManager {
   constructor() {
     this.clients = new Map();
+    // Kill spawned MCP servers on any exit path (normal, Ctrl+C, crash) so
+    // they never outlive the CLI as zombie processes.
+    if (!MCPManager._exitHookInstalled) {
+      MCPManager._exitHookInstalled = true;
+      process.on('exit', () => {
+        for (const client of (MCPManager._live?.values() || [])) {
+          try { client.process?.kill(); } catch { /* best effort */ }
+        }
+      });
+    }
+    MCPManager._live = this.clients;
   }
 
   add(name, command, args = [], env = {}) {
     const client = new MCPClient(name, command, args, env);
     this.clients.set(name, client);
     return client;
-  }
-
-  get(name) {
-    return this.clients.get(name);
   }
 
   get(name) {
