@@ -15,19 +15,19 @@ export async function process({ action = 'list', pid, name }, workdir) {
 
     if (action === 'list') {
       if (os === 'win32') {
-        const { stdout } = await execFileAsync('tasklist', [], { encoding: 'utf8' });
+        const { stdout } = await execFileAsync('tasklist', [], { timeout: 120000, encoding: 'utf8' });
         return { content: stdout.slice(0, 20_000) };
       } else {
-        const { stdout } = await execFileAsync('ps', ['aux'], { encoding: 'utf8' });
+        const { stdout } = await execFileAsync('ps', ['aux'], { timeout: 120000, encoding: 'utf8' });
         return { content: stdout.slice(0, 20_000) };
       }
     }
 
     if (action === 'kill' && pid) {
       if (os === 'win32') {
-        await execFileAsync('taskkill', ['/PID', String(pid), '/F'], { encoding: 'utf8' });
+        await execFileAsync('taskkill', ['/PID', String(pid), '/F'], { encoding: 'utf8' }, { timeout: 120000 });
       } else {
-        await execFileAsync('kill', ['-TERM', String(pid)], { encoding: 'utf8' });
+        await execFileAsync('kill', ['-TERM', String(pid)], { encoding: 'utf8' }, { timeout: 120000 });
       }
       return { content: `Process ${pid} terminated.` };
     }

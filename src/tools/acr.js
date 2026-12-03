@@ -11,7 +11,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
   try {
     switch (action) {
       case 'list-registries': {
-        const { stdout } = await execFileAsync('az', ['acr', 'list', '--query', '[].{name:name, loginServer:loginServer, provisioningState:provisioningState, sku:sku.name}', '--output', 'json'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'list', '--query', '[].{name:name, loginServer:loginServer, provisioningState:provisioningState, sku:sku.name}', '--output', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -19,7 +19,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'list-repositories': {
         if (!registry) return { error: 'Registry name required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'list', '--name', registry, '--output', 'json'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'list', '--name', registry, '--output', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -27,7 +27,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'list-tags': {
         if (!registry || !repository) return { error: 'Registry and repository required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'show-tags', '--name', registry, '--repository', repository, '--output', 'json'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'show-tags', '--name', registry, '--repository', repository, '--output', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -35,7 +35,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'show-manifests': {
         if (!registry || !repository) return { error: 'Registry and repository required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'show-manifests', '--name', registry, '--repository', repository, '--detail', '--output', 'json'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'show-manifests', '--name', registry, '--repository', repository, '--detail', '--output', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -43,7 +43,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'delete-repository': {
         if (!registry || !repository) return { error: 'Registry and repository required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'delete', '--name', registry, '--repository', repository, '--yes'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'delete', '--name', registry, '--repository', repository, '--yes'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: `Repository deleted: ${repository}`, data: stdout };
@@ -51,7 +51,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'delete-manifest': {
         if (!registry || !repository || !opts.digest) return { error: 'Registry, repository, and digest required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'delete', '--name', registry, '--repository', repository, '--manifest', opts.digest, '--yes'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'delete', '--name', registry, '--repository', repository, '--manifest', opts.digest, '--yes'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: `Manifest deleted: ${opts.digest}`, data: stdout };
@@ -59,7 +59,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'login': {
         if (!registry) return { error: 'Registry name required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'login', '--name', registry], {
+        const { stdout } = await execFileAsync('az', ['acr', 'login', '--name', registry], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: `Logged into ACR: ${registry}`, data: stdout };
@@ -67,7 +67,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'check-health': {
         if (!registry) return { error: 'Registry name required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'check-health', '--name', registry, '--output', 'json'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'check-health', '--name', registry, '--output', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -75,7 +75,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'show-metadata': {
         if (!registry || !repository) return { error: 'Registry and repository required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'show-metadata', '--name', registry, '--repository', repository, '--output', 'json'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'show-metadata', '--name', registry, '--repository', repository, '--output', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -83,7 +83,7 @@ export async function acr({ action = 'list-registries', registry, repository, re
 
       case 'update-repository': {
         if (!registry || !repository) return { error: 'Registry and repository required' };
-        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'update', '--name', registry, '--repository', repository, '--output', 'json'], {
+        const { stdout } = await execFileAsync('az', ['acr', 'repository', 'update', '--name', registry, '--repository', repository, '--output', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: `Repository updated: ${repository}`, data: JSON.parse(stdout) };

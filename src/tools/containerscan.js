@@ -22,7 +22,7 @@ export async function containerscan({ action = 'scan', image, registry, format =
           if (output) args.push('--output', output);
           args.push(image);
 
-          const { stdout } = await execFileAsync('trivy', args, { cwd: workdir, encoding: 'utf8', maxBuffer: 50_000_000 });
+          const { stdout } = await execFileAsync('trivy', args, { timeout: 120000, cwd: workdir, encoding: 'utf8', maxBuffer: 50_000_000 });
           return { content: output ? `Scan results written to ${output}` : stdout, scan: format.endsWith('json') ? JSON.parse(stdout) : stdout };
         } catch (err) {
           // Try Grype
@@ -30,7 +30,7 @@ export async function containerscan({ action = 'scan', image, registry, format =
 
         // Try Grype
         try {
-          const { stdout } = await execFileAsync('grype', [image, '-o', format], { cwd: workdir, encoding: 'utf8' });
+          const { stdout } = await execFileAsync('grype', [image, '-o', format], { timeout: 120000, cwd: workdir, encoding: 'utf8' });
           return { content: stdout, scan: format.endsWith('json') ? JSON.parse(stdout) : stdout };
         } catch {
           // Try Docker Scout
@@ -38,7 +38,7 @@ export async function containerscan({ action = 'scan', image, registry, format =
 
         // Try Docker Scout
         try {
-          const { stdout } = await execFileAsync('docker', ['scout', 'cves', image, '--format', format], { cwd: workdir, encoding: 'utf8' });
+          const { stdout } = await execFileAsync('docker', ['scout', 'cves', image, '--format', format], { timeout: 120000, cwd: workdir, encoding: 'utf8' });
           return { content: stdout, scan: format.endsWith('json') ? JSON.parse(stdout) : stdout };
         } catch {
           // Try Snyk
@@ -46,7 +46,7 @@ export async function containerscan({ action = 'scan', image, registry, format =
 
         // Try Snyk
         try {
-          const { stdout } = await execFileAsync('snyk', ['container', 'test', image, '--json'], { cwd: workdir, encoding: 'utf8' });
+          const { stdout } = await execFileAsync('snyk', ['container', 'test', image, '--json'], { timeout: 120000, cwd: workdir, encoding: 'utf8' });
           return { content: stdout, scan: JSON.parse(stdout) };
         } catch {
           return { error: 'No container scanner found. Install trivy, grype, docker-scout, or snyk.' };
@@ -54,19 +54,19 @@ export async function containerscan({ action = 'scan', image, registry, format =
       }
 
       case 'list-images': {
-        const { stdout } = await execFileAsync('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8' });
+        const { stdout } = await execFileAsync('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}'], { timeout: 120000, encoding: 'utf8' });
         return { content: stdout, images: stdout.split('\n').filter(Boolean) };
       }
 
       case 'inspect': {
         if (!image) return { error: 'Image name required' };
-        const { stdout } = await execFileAsync('docker', ['inspect', image], { encoding: 'utf8' });
+        const { stdout } = await execFileAsync('docker', ['inspect', image], { timeout: 120000, encoding: 'utf8' });
         return { content: stdout, image: JSON.parse(stdout) };
       }
 
       case 'history': {
         if (!image) return { error: 'Image name required' };
-        const { stdout } = await execFileAsync('docker', ['history', '--no-trunc', image], { encoding: 'utf8' });
+        const { stdout } = await execFileAsync('docker', ['history', '--no-trunc', image], { timeout: 120000, encoding: 'utf8' });
         return { content: stdout };
       }
 
@@ -91,13 +91,13 @@ export async function containerscan({ action = 'scan', image, registry, format =
 
       case 'save': {
         if (!image || !output) return { error: 'Image name and output file required' };
-        const { stdout, stderr } = await execFileAsync('docker', ['save', '-o', output, image], { encoding: 'utf8' });
+        const { stdout, stderr } = await execFileAsync('docker', ['save', '-o', output, image], { timeout: 120000, encoding: 'utf8' });
         return { content: `Image saved to ${output}` };
       }
 
       case 'load': {
         if (!output) return { error: 'Input file required' };
-        const { stdout, stderr } = await execFileAsync('docker', ['load', '-i', output], { encoding: 'utf8' });
+        const { stdout, stderr } = await execFileAsync('docker', ['load', '-i', output], { timeout: 120000, encoding: 'utf8' });
         return { content: [stdout, stderr].filter(Boolean).join('\n') };
       }
 

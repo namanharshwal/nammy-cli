@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * New Relic wrapper.
  */
@@ -18,7 +19,7 @@ export async function newrelic({ action = 'applications', apiKey, accountId, reg
     const graphqlUrl = `${baseUrl}/graphql`;
 
     async function graphql(query, variables) {
-      const res = await fetch(graphqlUrl, { method: 'POST', headers, body: JSON.stringify({ query, variables }) });
+      const res = await fetchT(graphqlUrl, { method: 'POST', headers, body: JSON.stringify({ query, variables }) });
       return res.json();
     }
 

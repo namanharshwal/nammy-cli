@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * GCP Cloud Functions wrapper.
  */
@@ -11,14 +12,14 @@ export async function gcf({ action = 'list-functions', project, functionName, re
 
     switch (action) {
       case 'list-functions': {
-        const res = await fetch(`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/${region}/functions`, { headers });
+        const res = await fetchT(`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/${region}/functions`, { headers });
         const data = await res.json();
         return { content: JSON.stringify(data.functions?.map(f => ({ name: f.name, displayName: f.displayName, state: f.state, entryPoint: f.entryPoint, runtime: f.runtime, trigger: f.eventTrigger?.eventTriggerType })), null, 2), data: data.functions };
       }
 
       case 'get-function': {
         if (!functionName) return { error: 'Function name required' };
-        const res = await fetch(`https://cloudfunctions.googleapis.com/v2/${functionName}`, { headers });
+        const res = await fetchT(`https://cloudfunctions.googleapis.com/v2/${functionName}`, { headers });
         const data = await res.json();
         return { content: JSON.stringify(data, null, 2), data };
       }
@@ -35,7 +36,7 @@ export async function gcf({ action = 'list-functions', project, functionName, re
           eventTrigger: opts.eventTrigger,
           serviceConfig: opts.serviceConfig || {}
         };
-        const res = await fetch(`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/${region}/functions?functionId=${functionName}`, {
+        const res = await fetchT(`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/${region}/functions?functionId=${functionName}`, {
           method: 'POST',
           headers,
           body: JSON.stringify(body)
@@ -46,13 +47,13 @@ export async function gcf({ action = 'list-functions', project, functionName, re
 
       case 'delete-function': {
         if (!functionName) return { error: 'Function name required' };
-        const res = await fetch(`https://cloudfunctions.googleapis.com/v2/${functionName}`, { method: 'DELETE', headers });
+        const res = await fetchT(`https://cloudfunctions.googleapis.com/v2/${functionName}`, { method: 'DELETE', headers });
         return { content: `Function deleted: ${res.status}`, status: res.status };
       }
 
       case 'invoke': {
         if (!functionName) return { error: 'Function name required' };
-        const res = await fetch(`${baseUrl}/${functionName}`, {
+        const res = await fetchT(`${baseUrl}/${functionName}`, {
           method: 'POST',
           headers,
           body: typeof opts.payload === 'string' ? opts.payload : JSON.stringify(opts.payload || {})
@@ -62,14 +63,14 @@ export async function gcf({ action = 'list-functions', project, functionName, re
       }
 
       case 'list-locations': {
-        const res = await fetch(`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations`, { headers });
+        const res = await fetchT(`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations`, { headers });
         const data = await res.json();
         return { content: JSON.stringify(data.locations?.map(l => ({ name: l.name, displayName: l.displayName, labels: l.labels })), null, 2), data: data.locations };
       }
 
       case 'generate-upload-url': {
         if (!functionName || !opts.sourceArchiveUrl) return { error: 'Function name and source archive URL required' };
-        const res = await fetch(`https://cloudfunctions.googleapis.com/v2/${functionName}:generateUploadUrl`, {
+        const res = await fetchT(`https://cloudfunctions.googleapis.com/v2/${functionName}:generateUploadUrl`, {
           method: 'POST',
           headers,
           body: JSON.stringify({ sourceArchiveUrl: opts.sourceArchiveUrl })

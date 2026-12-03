@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * Monitor tool — health checks and metrics for services.
  * Supports: HTTP endpoints, local ports, system resources, Docker containers
@@ -42,7 +43,7 @@ async function monitorHttp(url, count, interval) {
   for (let i = 0; i < count; i++) {
     const start = Date.now();
     try {
-      const res = await fetch(url);
+      const res = await fetchT(url);
       const latency = Date.now() - start;
       results.push({ request: i + 1, status: res.status, latencyMs: latency });
     } catch (err) {

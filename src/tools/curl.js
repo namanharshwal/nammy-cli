@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * Curl tool — make HTTP requests to any URL with full control.
  * Like `curl` but built-in.
@@ -19,7 +20,7 @@ export async function curl({ url, method = 'GET', headers, body, data, follow = 
     }
 
     const start = Date.now();
-    const res = await fetch(url, fetchOpts);
+    const res = await fetchT(url, fetchOpts);
     const latency = Date.now() - start;
     const contentType = res.headers.get('content-type') || '';
     let bodyText;

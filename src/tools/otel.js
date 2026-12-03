@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * OpenTelemetry tools — distributed tracing and metrics.
  */
@@ -30,7 +31,7 @@ export async function otel({ action = 'spans', url = 'http://localhost:4318/v1/t
         };
 
         try {
-          const res = await fetch(url, {
+          const res = await fetchT(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),

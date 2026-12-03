@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * Elasticsearch tools — search, index, and manage Elasticsearch.
  */
@@ -11,7 +12,7 @@ export async function elasticsearch({ action = 'search', url = 'http://localhost
       case 'search': {
         if (!index) return { error: 'Index required for search' };
         const searchBody = query ? { query: { query_string: { query } } } : (body || { query: { match_all: {} } });
-        const res = await fetch(`${baseUrl}/${index}/_search?size=${size}`, {
+        const res = await fetchT(`${baseUrl}/${index}/_search?size=${size}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(searchBody),
@@ -22,7 +23,7 @@ export async function elasticsearch({ action = 'search', url = 'http://localhost
 
       case 'index': {
         if (!index) return { error: 'Index required' };
-        const res = await fetch(`${baseUrl}/${index}/_doc`, {
+        const res = await fetchT(`${baseUrl}/${index}/_doc`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body || {}),
@@ -33,14 +34,14 @@ export async function elasticsearch({ action = 'search', url = 'http://localhost
 
       case 'get': {
         if (!index || !body?.id) return { error: 'Index and ID required' };
-        const res = await fetch(`${baseUrl}/${index}/_doc/${body.id}`);
+        const res = await fetchT(`${baseUrl}/${index}/_doc/${body.id}`);
         const data = await res.json();
         return { content: JSON.stringify(data._source, null, 2), data };
       }
 
       case 'delete': {
         if (!index || !body?.id) return { error: 'Index and ID required' };
-        const res = await fetch(`${baseUrl}/${index}/_doc/${body.id}`, { method: 'DELETE' });
+        const res = await fetchT(`${baseUrl}/${index}/_doc/${body.id}`, { method: 'DELETE' });
         const data = await res.json();
         return { content: `Deleted: ${data.result}`, data };
       }
@@ -52,7 +53,7 @@ export async function elasticsearch({ action = 'search', url = 'http://localhost
           JSON.stringify(op.doc),
         ]).join('\n') + '\n';
 
-        const res = await fetch(`${baseUrl}/_bulk`, {
+        const res = await fetchT(`${baseUrl}/_bulk`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-ndjson' },
           body: bulkBody,
@@ -62,14 +63,14 @@ export async function elasticsearch({ action = 'search', url = 'http://localhost
       }
 
       case 'indices': {
-        const res = await fetch(`${baseUrl}/_cat/indices?format=json`);
+        const res = await fetchT(`${baseUrl}/_cat/indices?format=json`);
         const data = await res.json();
         return { content: data.map(i => `${i.index} ${i.docs.count} docs ${i.store.size}`).join('\n'), data };
       }
 
       case 'create-index': {
         if (!index) return { error: 'Index name required' };
-        const res = await fetch(`${baseUrl}/${index}`, {
+        const res = await fetchT(`${baseUrl}/${index}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body || {}),
@@ -80,7 +81,7 @@ export async function elasticsearch({ action = 'search', url = 'http://localhost
 
       case 'delete-index': {
         if (!index) return { error: 'Index name required' };
-        const res = await fetch(`${baseUrl}/${index}`, { method: 'DELETE' });
+        const res = await fetchT(`${baseUrl}/${index}`, { method: 'DELETE' });
         const data = await res.json();
         return { content: `Index deleted: ${data.acknowledged}`, data };
       }

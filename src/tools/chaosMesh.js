@@ -11,14 +11,14 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
   try {
     switch (action) {
       case 'list': {
-        const { stdout } = await execFileAsync('kubectl', ['get', 'chaosmesh', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['get', 'chaosmesh', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
       }
 
       case 'create': {
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', opts.file, '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', opts.file, '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -26,7 +26,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
 
       case 'delete': {
         if (!resource || !name) return { error: 'Resource type and name required' };
-        const { stdout } = await execFileAsync('kubectl', ['delete', resource, name, '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['delete', resource, name, '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -34,7 +34,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
 
       case 'pod-chaos': {
         if (!namespace) return { error: 'Namespace required' };
-        const { stdout } = await execFileAsync('kubectl', ['get', 'podchaos', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['get', 'podchaos', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8'
         });
         return { content: stdout, data: JSON.parse(stdout) };
@@ -53,7 +53,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `PodChaos created: ${opts.name || 'pod-chaos'}`, data: JSON.parse(stdout) };
@@ -74,7 +74,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `NetworkChaos created: ${opts.name || 'network-chaos'}`, data: JSON.parse(stdout) };
@@ -93,7 +93,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `StressChaos created: ${opts.name || 'stress-chaos'}`, data: JSON.parse(stdout) };
@@ -113,7 +113,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `IOChaos created: ${opts.name || 'io-chaos'}`, data: JSON.parse(stdout) };
@@ -132,7 +132,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `TimeChaos created: ${opts.name || 'time-chaos'}`, data: JSON.parse(stdout) };
@@ -151,7 +151,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `KernelChaos created: ${opts.name || 'kernel-chaos'}`, data: JSON.parse(stdout) };
@@ -170,7 +170,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `DNSChaos created: ${opts.name || 'dns-chaos'}`, data: JSON.parse(stdout) };
@@ -189,7 +189,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `JVMChaos created: ${opts.name || 'jvm-chaos'}`, data: JSON.parse(stdout) };
@@ -208,7 +208,7 @@ export async function chaosMesh({ action = 'list', namespace = 'chaos-mesh', res
             selector: { namespaces: [namespace], labelSelectors: opts.podSelector }
           }
         };
-        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], {
+        const { stdout } = await execFileAsync('kubectl', ['apply', '-f', '-', '-n', namespace, '-o', 'json'], { timeout: 120000,
           cwd: workdir, encoding: 'utf8', input: JSON.stringify(manifest)
         });
         return { content: `TimeChaos created: ${opts.name || 'time-chaos'}`, data: JSON.parse(stdout) };

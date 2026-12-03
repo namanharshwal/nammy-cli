@@ -19,14 +19,14 @@ export async function sbom({ action = 'generate', target = '.', format = 'spdx-j
         try {
           const args = ['packages', targetPath, '-o', format];
           if (output) args.push('-o', output);
-          const { stdout } = await execFileAsync('syft', args, { cwd: workdir, encoding: 'utf8', maxBuffer: 50_000_000 });
+          const { stdout } = await execFileAsync('syft', args, { timeout: 120000, cwd: workdir, encoding: 'utf8', maxBuffer: 50_000_000 });
           return { content: output ? `SBOM written to ${output}` : stdout, sbom: format.endsWith('json') ? JSON.parse(stdout) : stdout };
         } catch {
           // Fallback to CycloneDX
         }
 
         try {
-          const { stdout } = await execFileAsync('cyclonedx-bom', ['-o', output || '-', '--format', format.replace('spdx', 'cyclonedx')], { cwd: workdir, encoding: 'utf8' });
+          const { stdout } = await execFileAsync('cyclonedx-bom', ['-o', output || '-', '--format', format.replace('spdx', 'cyclonedx')], { cwd: workdir, encoding: 'utf8' }, { timeout: 120000 });
           return { content: output ? `SBOM written to ${output}` : stdout, sbom: format.endsWith('json') ? JSON.parse(stdout) : stdout };
         } catch {
           // Fallback to npm/yarn
@@ -35,11 +35,11 @@ export async function sbom({ action = 'generate', target = '.', format = 'spdx-j
         // npm/yarn fallback
         if (existsSync(join(workdir, 'package.json'))) {
           try {
-            const { stdout } = await execFileAsync('npx', ['@cyclonedx/bom', '-o', output || '-'], { cwd: workdir, encoding: 'utf8' });
+            const { stdout } = await execFileAsync('npx', ['@cyclonedx/bom', '-o', output || '-'], { timeout: 120000, cwd: workdir, encoding: 'utf8' });
             return { content: output ? `SBOM written to ${output}` : stdout, sbom: stdout };
           } catch {
             // try npm ls
-            const { stdout } = await execFileAsync('npm', ['ls', '--all', '--json'], { cwd: targetPath, encoding: 'utf8' });
+            const { stdout } = await execFileAsync('npm', ['ls', '--all', '--json'], { timeout: 120000, cwd: targetPath, encoding: 'utf8' });
             return { content: 'SBOM generated from npm ls', sbom: JSON.parse(stdout) };
           }
         }

@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * Loki tools — log aggregation querying.
  */
@@ -16,7 +17,7 @@ export async function loki({ action = 'query', url = 'http://localhost:3100', qu
         url.searchParams.append('limit', String(limit));
         url.searchParams.append('direction', direction);
 
-        const res = await fetch(url);
+        const res = await fetchT(url);
         const data = await res.json();
         return { content: JSON.stringify(data.data?.result || [], null, 2), data: data.data?.result };
       }
@@ -27,20 +28,20 @@ export async function loki({ action = 'query', url = 'http://localhost:3100', qu
         url.searchParams.append('query', query);
         if (start) url.searchParams.append('time', start);
 
-        const res = await fetch(url);
+        const res = await fetchT(url);
         const data = await res.json();
         return { content: JSON.stringify(data.data?.result || [], null, 2), data: data.data?.result };
       }
 
       case 'labels': {
-        const res = await fetch(`${baseUrl}/loki/api/v1/labels`);
+        const res = await fetchT(`${baseUrl}/loki/api/v1/labels`);
         const data = await res.json();
         return { content: JSON.stringify(data.data || [], null, 2), data: data.data };
       }
 
       case 'label-values': {
         if (!query) return { error: 'Label name required' };
-        const res = await fetch(`${baseUrl}/loki/api/v1/label/${query}/values`);
+        const res = await fetchT(`${baseUrl}/loki/api/v1/label/${query}/values`);
         const data = await res.json();
         return { content: JSON.stringify(data.data || [], null, 2), data: data.data };
       }
@@ -51,7 +52,7 @@ export async function loki({ action = 'query', url = 'http://localhost:3100', qu
         url.searchParams.append('match[]', query);
         if (start) url.searchParams.append('start', start);
         if (end) url.searchParams.append('end', end);
-        const res = await fetch(url);
+        const res = await fetchT(url);
         const data = await res.json();
         return { content: JSON.stringify(data.data || [], null, 2), data: data.data };
       }

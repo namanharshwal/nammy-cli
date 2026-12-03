@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * WebSearch tool — search the web for information.
  * Uses DuckDuckGo HTML endpoint (no API key required).
@@ -7,7 +8,7 @@ export async function websearch({ query, limit = 5 }, workdir) {
   try {
     const encoded = encodeURIComponent(query);
     const url = `https://html.duckduckgo.com/html/?q=${encoded}`;
-    const res = await fetch(url, {
+    const res = await fetchT(url, {
       headers: { 'User-Agent': 'nammy-cli/2.0.0' },
     });
     if (!res.ok) {

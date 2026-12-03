@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * GraphQL/REST API client — full-featured API client like Postman/Insomnia.
  */
@@ -10,7 +11,7 @@ export async function graphql({ query, variables, endpoint, headers }, workdir) 
     const fetchHeaders = { 'Content-Type': 'application/json', 'User-Agent': 'nammy-cli/2.0.0', ...(headers || {}) };
     const body = JSON.stringify({ query, variables: variables || {} });
 
-    const res = await fetch(endpoint, { method: 'POST', headers: fetchHeaders, body });
+    const res = await fetchT(endpoint, { method: 'POST', headers: fetchHeaders, body });
     const data = await res.json();
 
     return {
@@ -45,7 +46,7 @@ export async function rest({ method = 'GET', endpoint, headers, body, params }, 
     }
 
     const start = Date.now();
-    const res = await fetch(url.toString(), fetchOpts);
+    const res = await fetchT(url.toString(), fetchOpts);
     const latency = Date.now() - start;
     const contentType = res.headers.get('content-type') || '';
     let bodyText;

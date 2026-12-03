@@ -16,7 +16,7 @@ export async function argocd({ action = 'app', server, authToken, namespace = 'a
     switch (action) {
       case 'login': {
         if (!server) return { error: 'Server required for login' };
-        const { stdout } = await execFileAsync('argocd', ['login', server, '--auth-token', authToken || ''], { encoding: 'utf8' });
+        const { stdout } = await execFileAsync('argocd', ['login', server, '--auth-token', authToken || ''], { timeout: 120000, encoding: 'utf8' });
         return { content: stdout };
       }
 

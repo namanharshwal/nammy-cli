@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * Load testing tools — k6-style load testing.
  */
@@ -116,7 +117,7 @@ async function simpleLoadTest(url, vus, duration, rps, method, body, headers) {
         if (rps) {
           await new Promise(r => setTimeout(r, 1000 / rps));
         }
-        await fetch(url, opts);
+        await fetchT(url, opts);
         requests++;
       } catch {
         errors++;

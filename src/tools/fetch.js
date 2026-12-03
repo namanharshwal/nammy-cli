@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * Fetch tool — HTTP GET/POST to any URL.
  * Connects nammy-cli to any web-based software, API, or website.
@@ -17,7 +18,7 @@ export async function fetch({ url, method = 'GET', body, headers }, workdir) {
       }
     }
 
-    const res = await fetch(url, fetchOpts);
+    const res = await fetchT(url, fetchOpts);
     const contentType = res.headers.get('content-type') || '';
     let bodyText;
 

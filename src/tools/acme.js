@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * ACME / Let's Encrypt certificate management.
  */
@@ -8,7 +9,7 @@ export async function acme({ action = 'register', directory = 'https://acme-v02.
 
     switch (action) {
       case 'directory': {
-        const res = await fetch(directory);
+        const res = await fetchT(directory);
         const data = await res.json();
         return { content: JSON.stringify(data, null, 2), data };
       }
@@ -18,7 +19,7 @@ export async function acme({ action = 'register', directory = 'https://acme-v02.
           contact: [`mailto:${email}`],
           termsOfServiceAgreed: opts.termsOfServiceAgreed !== false
         };
-        const res = await fetch(`${directory}/acme/new-account`, {
+        const res = await fetchT(`${directory}/acme/new-account`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/jose+json' },
           body: JSON.stringify(body)
@@ -29,7 +30,7 @@ export async function acme({ action = 'register', directory = 'https://acme-v02.
       case 'new-order': {
         if (!domain) return { error: 'Domain required' };
         const body = { identifiers: [{ type: 'dns', value: domain }] };
-        const res = await fetch(`${directory}/acme/new-order`, {
+        const res = await fetchT(`${directory}/acme/new-order`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/jose+json' },
           body: JSON.stringify(body)
@@ -40,14 +41,14 @@ export async function acme({ action = 'register', directory = 'https://acme-v02.
 
       case 'challenges': {
         if (!opts.orderUrl) return { error: 'Order URL required' };
-        const res = await fetch(opts.orderUrl);
+        const res = await fetchT(opts.orderUrl);
         const data = await res.json();
         return { content: JSON.stringify(data.challenges, null, 2), data: data.challenges };
       }
 
       case 'challenge-response': {
         if (!opts.challengeUrl || !opts.token || !opts.keyAuthorization) return { error: 'Challenge URL, token, and key authorization required' };
-        const res = await fetch(opts.challengeUrl, {
+        const res = await fetchT(opts.challengeUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/jose+json' },
           body: JSON.stringify({ resource: 'challenge', keyAuthorization: opts.keyAuthorization })
@@ -58,7 +59,7 @@ export async function acme({ action = 'register', directory = 'https://acme-v02.
       case 'finalize-order': {
         if (!opts.orderUrl || !opts.csr) return { error: 'Order URL and CSR required' };
         const body = { csr: opts.csr };
-        const res = await fetch(opts.orderUrl, {
+        const res = await fetchT(opts.orderUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/jose+json' },
           body: JSON.stringify(body)
@@ -69,7 +70,7 @@ export async function acme({ action = 'register', directory = 'https://acme-v02.
 
       case 'download-certificate': {
         if (!opts.certificateUrl) return { error: 'Certificate URL required' };
-        const res = await fetch(opts.certificateUrl);
+        const res = await fetchT(opts.certificateUrl);
         const data = await res.text();
         return { content: data, certificate: data };
       }
@@ -77,7 +78,7 @@ export async function acme({ action = 'register', directory = 'https://acme-v02.
       case 'revoke-certificate': {
         if (!opts.certificate) return { error: 'Certificate required' };
         const body = { certificate: opts.certificate };
-        const res = await fetch(`${directory}/acme/revoke-cert`, {
+        const res = await fetchT(`${directory}/acme/revoke-cert`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/jose+json' },
           body: JSON.stringify(body)

@@ -1,3 +1,4 @@
+import { fetchT } from '../http.js';
 /**
  * Github tool — interact with GitHub via the REST API.
  * Requires GITHUB_TOKEN environment variable for authenticated requests.
@@ -44,7 +45,7 @@ export async function github({ action = 'repos', owner, repo, issueNumber, prNum
       fetchOpts.body = JSON.stringify({ title, body: body || '' });
     }
 
-    const res = await fetch(url, fetchOpts);
+    const res = await fetchT(url, fetchOpts);
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       return { error: `GitHub API returned ${res.status}: ${errText}` };
