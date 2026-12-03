@@ -56,7 +56,7 @@ function truncateToolResult(result) {
 }
 
 export class AgentLoop {
-  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback }) {
+  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb }) {
     this.provider = provider;
     this.modelInfo = modelInfo;
     this.session = session;
@@ -66,11 +66,27 @@ export class AgentLoop {
     this.mcpManager = mcpManager;
     this.memory = memory;
     this.confirmCallback = confirmCallback;
-    this.chatDb = new ChatDatabase();
+    // Share the caller's database when given (chat mode) so tool calls and
+    // messages land in the SAME conversation; otherwise record our own.
+    this.chatDb = chatDb || new ChatDatabase();
     this.workdir = session.workdir || process.cwd();
   }
 
   async run(prompt) {
+    // Single source of truth for recording: open a conversation if none is
+    // active (single-shot mode) and log the user message.
+    try {
+      if (!this.chatDb.currentConv) {
+        this.chatDb.startConversation({
+          model: this.modelInfo.model,
+          provider: this.modelInfo.provider,
+          endpoint: this.modelInfo.endpoint,
+          workdir: this.workdir,
+        });
+      }
+      this.chatDb.addUserMessage(prompt);
+    } catch { /* recording must never break the agent */ }
+
     const tools = [...getToolDefinitions()];
     // Add MCP tools if connected
     if (this.mcpManager) {
@@ -95,7 +111,7 @@ export class AgentLoop {
       ? `\n## Project Instructions (NAMMY.md / CLAUDE.md):\n${this.session.projectInstructions}`
       : '';
 
-    const memoryFacts = this.memory.list();
+    const memoryFacts = this.memory?.list?.() || [];
     const memoryText = memoryFacts.length > 0
       ? `\n## Persistent Memory:\n${memoryFacts.map((m) => `- ${m.key}: ${m.value}`).join('\n')}`
       : '';
@@ -112,6 +128,7 @@ export class AgentLoop {
     ];
 
     let usageTotals = null;
+    const runToolNames = []; // every tool name used during this run
     const accumulateUsage = (usage) => {
       if (!usage) return;
       const p = usage.prompt_tokens ?? usage.input_tokens ?? usage.promptTokenCount ?? 0;
@@ -139,8 +156,8 @@ export class AgentLoop {
       // Record assistant response with FULL data in database
       try {
         this.chatDb.addAssistantMessage(text, {
-          toolCalls: [],
-          usage: result.usage,
+          toolCalls: runToolNames.map((name) => ({ name, input: {} })),
+          usage: usageTotals || result.usage,
           reasoningContent: result.reasoningContent || null,
           finishReason: result.finishReason,
           model: this.modelInfo.model,
@@ -163,6 +180,7 @@ export class AgentLoop {
       const toolResults = await Promise.all(
         toolCalls.map((tc) => this.executeTool(tc))
       );
+      for (const tc of toolCalls) runToolNames.push(tc.name);
 
       for (let i = 0; i < toolCalls.length; i++) {
         messages.push({

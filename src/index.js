@@ -1696,7 +1696,8 @@ function handleHistoryCommand(args) {
 
   if (sub === 'show') {
     const id = args[1];
-    if (!id) { console.log('Usage: nammy history show <id>'); process.exitCode = 1; return; }
+    if (!id) { console.log('Usage: nammy history show <id> [--full]'); process.exitCode = 1; return; }
+    const full = args.includes('--full');
     const conv = db.getConversation(id);
     if (!conv) { console.log(`Conversation '${id}' not found.`); process.exitCode = 1; return; }
     console.log(`\n${c('Title:', 'bold')} ${conv.title}`);
@@ -1705,12 +1706,53 @@ function handleHistoryCommand(args) {
     console.log('');
     for (const m of conv.messages) {
       const icon = m.role === 'user' ? '👤' : m.role === 'assistant' ? '🤖' : m.role === 'error' ? '⚠️' : '🔧';
-      console.log(`${icon} [${m.timestamp}] ${m.role}:`);
-      console.log(`  ${String(m.content).slice(0, 500)}`);
+      console.log(`${icon} [${m.timestamp}] ${m.role}${m.model ? ` (${m.model})` : ''}:`);
+      if (m.reasoningContent) {
+        console.log(c(`  💭 reasoning:`, 'dim'));
+        console.log(c(`  ${String(m.reasoningContent)}`, 'dim'));
+      }
+      console.log(`  ${String(m.content)}`);
       if (m.toolCalls && m.toolCalls.length > 0) {
         console.log(`  🔧 Tools: ${m.toolCalls.map(t => t.name).join(', ')}`);
       }
+      if (m.usage) {
+        const u = m.usage;
+        const bits = [];
+        if (u.prompt != null || u.prompt_tokens != null) bits.push(`in ${u.prompt ?? u.prompt_tokens}`);
+        if (u.completion != null || u.completion_tokens != null) bits.push(`out ${u.completion ?? u.completion_tokens}`);
+        if (u.total != null || u.total_tokens != null) bits.push(`total ${u.total ?? u.total_tokens}`);
+        if (bits.length) console.log(c(`  📊 ${bits.join(' · ')} tokens`, 'dim'));
+      }
       console.log('');
+    }
+    if (full) {
+      const toolLog = db.getToolLog(id);
+      if (toolLog.length > 0) {
+        console.log(c('── Complete tool call log ──', 'bold'));
+        for (const t of toolLog) {
+          console.log(`\n${c('🔧', 'yellow')} ${c(t.tool || t.name || 'unknown', 'bold')} ${c(`(${t.durationMs ?? '?'}ms)`, 'dim')}`);
+          console.log(c('  input:  ' + JSON.stringify(t.input).slice(0, 2000), 'dim'));
+          console.log(c('  result: ' + JSON.stringify(t.result).slice(0, 4000), 'dim'));
+        }
+      } else {
+        console.log(c('(no tool calls logged for this conversation)', 'dim'));
+      }
+    } else if (conv.toolCallCount > 0) {
+      console.log(c(`💡 ${conv.toolCallCount} tool call(s) with full inputs/results — view with: nammy history show ${id} --full`, 'dim'));
+    }
+    return;
+  }
+
+  if (sub === 'tools') {
+    const id = args[1];
+    if (!id) { console.log('Usage: nammy history tools <id>'); process.exitCode = 1; return; }
+    const toolLog = db.getToolLog(id);
+    if (toolLog.length === 0) { console.log(`No tool calls logged for conversation '${id}'.`); return; }
+    console.log(`\n${c('Tool call log for', 'bold')} ${id} ${c(`(${toolLog.length} calls)`, 'dim')}`);
+    for (const t of toolLog) {
+      console.log(`\n${c('🔧', 'yellow')} ${c(t.tool || t.name || 'unknown', 'bold')} ${c(`(${t.durationMs ?? '?'}ms)`, 'dim')}`);
+      console.log(c('  input:  ' + JSON.stringify(t.input).slice(0, 3000), 'dim'));
+      console.log(c('  result: ' + JSON.stringify(t.result).slice(0, 5000), 'dim'));
     }
     return;
   }
@@ -1763,7 +1805,7 @@ function handleHistoryCommand(args) {
     return;
   }
 
-  console.log('Usage: nammy history <list|show <id>|search <query>|stats|export [json|markdown]|delete <id>|clear>');
+  console.log('Usage: nammy history <list|show <id> [--full]|tools <id>|search <query>|stats|export [json|markdown]|delete <id>|clear>');
   process.exitCode = 1;
 }
 

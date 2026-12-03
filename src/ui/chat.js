@@ -75,7 +75,6 @@ export async function startChat({
     }
 
     // ---- Regular task ----
-    chatDb.addUserMessage(input);
     const spinner = new Spinner(t('  thinking…', 'spinner'));
     spinner.start();
 
@@ -83,7 +82,7 @@ export async function startChat({
       const result = await new AgentLoop({
         provider, modelInfo, session,
         maxIterations: session.maxIterations,
-        stream, mcpManager, memory, confirmCallback,
+        stream, mcpManager, memory, confirmCallback, chatDb,
       }).run(input);
 
       spinner.stop();
@@ -119,12 +118,8 @@ export async function startChat({
       if (meta.length) console.log(t(`  ${meta.join(' · ')}`, 'dim'));
       console.log('');
 
-      chatDb.addAssistantMessage(result.text, {
-        toolCalls: session.history?.filter(m => m.role === 'assistant' && m.toolCalls).slice(-1)[0]?.toolCalls || [],
-        usage: result.usage,
-        finishReason: result.finishReason,
-        model: modelInfo.model,
-      });
+      // Recording (user msg, tool calls, assistant reply) happens inside the
+      // agent loop via the shared chatDb — one source of truth, no dupes.
       saveSessionFn(session);
     } catch (err) {
       spinner.stop();
