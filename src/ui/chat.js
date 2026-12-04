@@ -97,7 +97,7 @@ export async function startChat({
 
     // ---- Slash commands ----
     if (input.startsWith('/')) {
-      await handleCommand(input, { providerHolder, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl, prompt, rlManager });
+      await handleCommand(input, { providerHolder, modelInfo, session, saveSessionFn, mcpManager, memory, confirmCallback, chatDb, subagentManager, rl, prompt });
       prompt();
       return;
     }
@@ -189,14 +189,6 @@ export async function startChat({
 
     prompt();
   }
-
-  // rlManager: pickers run with the interface fully closed, then it is
-  // recreated (with the persisted history) so nothing fights over stdin.
-  // NOTE: never attach process.exit to rl 'close' — pickers close it too.
-  const rlManager = {
-    close: () => { if (rl) { try { rl.close(); } catch { /* already closed */ } rl = null; } },
-    reopen: () => { if (!rl) { rl = createChatRl(); } prompt(); },
-  };
 }
 
 function done(result) {
@@ -242,13 +234,12 @@ function applyModelId(ctx, cfg, modelId, modelInfo) {
 async function applyReasoningLevel(ctx, cfg, modelInfo, session, level = null) {
   let chosen = level;
   if (!chosen) {
-    ctx.rlManager.close();
     console.log('');
     chosen = await reasoningPicker({
       title: `Reasoning level  (current: ${session.maxTokens ?? 8192} tokens)`,
       start: currentLevelIdx(session),
+      rl: ctx.rl,
     });
-    ctx.rlManager.reopen();
     console.log('');
   }
   if (!chosen) {
@@ -345,7 +336,6 @@ async function handleCommand(input, ctx) {
         return;
       }
 
-      ctx.rlManager.close();
       console.log('');
 
       // 1) model selection: configured models + live provider catalog
@@ -361,9 +351,10 @@ async function handleCommand(input, ctx) {
         title: `Model  (current: ${modelInfo.name})`,
         items,
         start: Math.max(0, modelNames.indexOf(modelInfo.name)),
+        rl,
       });
 
-      if (choice === -1) { ctx.rlManager.reopen(); return; }
+      if (choice === -1) { return; }
 
       const picked = items[choice];
 
@@ -373,7 +364,6 @@ async function handleCommand(input, ctx) {
         console.log(t(`  ⋯ fetching live catalog from ${modelInfo.endpoint} …`, 'dim'));
         const catalog = await fetchProviderModels(modelInfo);
         if (catalog.length === 0) {
-          ctx.rlManager.reopen();
           console.log(t(`  ✗ Could not fetch the model catalog. Use /model use <model-id>.`, 'error'));
           return;
         }
@@ -386,8 +376,9 @@ async function handleCommand(input, ctx) {
           items: catItems,
           start: Math.max(0, catalog.indexOf(modelInfo.model)),
           hint: '↑/↓ move · Enter select · Esc cancel',
+          rl,
         });
-        if (ci === -1) { ctx.rlManager.reopen(); return; }
+        if (ci === -1) { return; }
         browseModelId = catalog[ci];
       }
 
@@ -400,7 +391,6 @@ async function handleCommand(input, ctx) {
         });
       }
 
-      ctx.rlManager.reopen();
       console.log('');
 
       if (picked.kind === 'levels') {
@@ -433,13 +423,12 @@ async function handleCommand(input, ctx) {
     case '/levels': {
       const { loadConfig } = await import('../config.js');
       const cfg = loadConfig();
-      ctx.rlManager.close();
       console.log('');
       const level = await reasoningPicker({
         title: `Reasoning level  (current: ${session.maxTokens ?? 8192} tokens)`,
         start: currentLevelIdx(session),
+        rl,
       });
-      ctx.rlManager.reopen();
       console.log('');
       if (level) await applyReasoningLevel(ctx, cfg, modelInfo, session, level);
       return;

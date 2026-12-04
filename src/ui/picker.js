@@ -2,21 +2,40 @@
  * Interactive terminal pickers — antigravity-style arrow-key selection with
  * zero dependencies.
  *
- * IMPORTANT: the caller must CLOSE any active readline interface before
- * opening a picker (two consumers on the same stdin corrupt each other's
- * display on Windows), and recreate it afterwards.
+ * SUSPENSION MODEL (fixes Windows display corruption): the chat readline
+ * stays OPEN (closing it disables the console's VT processing on Windows,
+ * which is what broke in-place redraws). Instead, its keypress processor
+ * (rl._ttyWrite) is temporarily detached so it cannot redraw the prompt
+ * over the menu, and re-attached on cleanup.
  */
 
 import readline from 'node:readline';
 
 const CLEAR = '\x1b[2K';
 
+function suspendReadline(rl) {
+  if (!rl) return () => {};
+  rl.pause();
+  const ttyWrite = rl._ttyWrite;
+  const had = typeof ttyWrite === 'function';
+  if (had) process.stdin.removeListener('keypress', ttyWrite);
+  process.stdin.resume();
+  return () => {
+    if (had) {
+      const current = process.stdin.listeners('keypress');
+      if (!current.includes(ttyWrite)) process.stdin.on('keypress', ttyWrite);
+    }
+    try { rl.line = ''; } catch { /* older Node */ }
+    rl.resume();
+  };
+}
+
 /**
  * Arrow-key selection menu. Returns the chosen index (or -1 on Esc/Ctrl+C,
- * or in non-TTY contexts).
- * items: strings or { label, hint? } objects.
+ * or in non-TTY contexts). `rl` = the chat readline to suspend during the
+ * menu. items: strings or { label, hint? } objects.
  */
-export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · Enter select · Esc cancel' }) {
+export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · Enter select · Esc cancel', rl = null }) {
   return new Promise((resolve) => {
     if (!process.stdin.isTTY || !Array.isArray(items) || items.length === 0) {
       resolve(-1);
@@ -30,21 +49,23 @@ export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · E
       return selected ? `  ❯ ${text}${h}` : `    ${text}${h}`;
     };
 
-    // lines the redraw must repaint (everything below the title)
     const bodyLines = items.length + (hint ? 1 : 0);
     let first = true;
 
     const draw = () => {
       const out = [];
-      if (first) {
-        out.push(`  ${title}`);
-        first = false;
-      } else {
-        out.push(`\x1b[${bodyLines}A`);
-      }
+      if (first) { out.push(`  ${title}`); first = false; }
+      else out.push(`\x1b[${bodyLines}A`);
       items.forEach((item, i) => out.push(CLEAR + label(item, i === idx)));
       if (hint) out.push(CLEAR + `  ${hint}`);
       process.stdout.write(out.join('\n') + '\n');
+    };
+
+    const resumeAll = suspendReadline(rl);
+    const finish = (val) => {
+      process.stdin.removeListener('keypress', onKey);
+      resumeAll();
+      resolve(val);
     };
 
     const onKey = (str, key) => {
@@ -56,38 +77,30 @@ export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · E
         idx = (idx + 1) % items.length;
         draw();
       } else if (key.name === 'return' || key.name === 'enter') {
-        process.stdin.removeListener('keypress', onKey);
-        process.stdin.setRawMode(false);
-        resolve(idx);
+        finish(idx);
       } else if (key.name === 'escape' || (key.ctrl && key.name === 'c')) {
-        process.stdin.removeListener('keypress', onKey);
-        process.stdin.setRawMode(false);
-        resolve(-1);
+        finish(-1);
       }
     };
 
     readline.emitKeypressEvents(process.stdin);
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
     process.stdin.on('keypress', onKey);
     draw();
   });
 }
 
-const REASONING_LEVELS = [
-  { label: 'Low',      hint: 'fast · precise',      maxTokens: 4096,  temperature: 0.2 },
-  { label: 'Standard', hint: 'balanced (default)',  maxTokens: 8192,  temperature: 0.3 },
+export const REASONING_LEVELS = [
+  { label: 'Low',      hint: 'fast · precise',        maxTokens: 4096,  temperature: 0.2 },
+  { label: 'Standard', hint: 'balanced (default)',    maxTokens: 8192,  temperature: 0.3 },
   { label: 'Deep',     hint: 'long reasoning chains', maxTokens: 16384, temperature: 0.4 },
 ];
 
-export { REASONING_LEVELS };
-
 /**
- * Reasoning-level picker rendered as a connected ladder (antigravity style):
- * each level is one row, ↑/↓ highlights, Enter applies. Returns the chosen
- * level object or null on Esc / non-TTY.
+ * Reasoning-level picker rendered as a ladder (antigravity style):
+ * ↑/↓ highlights, Enter applies. Returns the chosen level object,
+ * or null on Esc / non-TTY.
  */
-export function reasoningPicker({ title = 'Reasoning level', start = 1 }) {
+export function reasoningPicker({ title = 'Reasoning level', start = 1, rl = null }) {
   return new Promise((resolve) => {
     if (!process.stdin.isTTY) { resolve(null); return; }
 
@@ -109,6 +122,13 @@ export function reasoningPicker({ title = 'Reasoning level', start = 1 }) {
       process.stdout.write(out.join('\n') + '\n');
     };
 
+    const resumeAll = suspendReadline(rl);
+    const finish = (val) => {
+      process.stdin.removeListener('keypress', onKey);
+      resumeAll();
+      resolve(val);
+    };
+
     const onKey = (str, key) => {
       if (!key) return;
       if (key.name === 'up' || (key.ctrl && key.name === 'p')) {
@@ -118,19 +138,13 @@ export function reasoningPicker({ title = 'Reasoning level', start = 1 }) {
         idx = (idx + 1) % REASONING_LEVELS.length;
         draw();
       } else if (key.name === 'return' || key.name === 'enter') {
-        process.stdin.removeListener('keypress', onKey);
-        process.stdin.setRawMode(false);
-        resolve(REASONING_LEVELS[idx]);
+        finish(REASONING_LEVELS[idx]);
       } else if (key.name === 'escape' || (key.ctrl && key.name === 'c')) {
-        process.stdin.removeListener('keypress', onKey);
-        process.stdin.setRawMode(false);
-        resolve(null);
+        finish(null);
       }
     };
 
     readline.emitKeypressEvents(process.stdin);
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
     process.stdin.on('keypress', onKey);
     draw();
   });
