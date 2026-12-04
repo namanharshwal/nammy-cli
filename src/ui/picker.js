@@ -16,15 +16,16 @@ const CLEAR = '\x1b[2K';
 function suspendReadline(rl) {
   if (!rl) return () => {};
   rl.pause();
-  const ttyWrite = rl._ttyWrite;
-  const had = typeof ttyWrite === 'function';
-  if (had) process.stdin.removeListener('keypress', ttyWrite);
+  // Detach ALL existing keypress listeners — readline registers an internal
+  // `onkeypress` closure (NOT rl._ttyWrite), so a targeted removal by
+  // _ttyWrite silently removes nothing and the interface keeps redrawing
+  // its prompt over the menu. Detaching every foreign listener is the only
+  // reliable suspension.
+  const detached = process.stdin.listeners('keypress').slice();
+  for (const l of detached) process.stdin.removeListener('keypress', l);
   process.stdin.resume();
   return () => {
-    if (had) {
-      const current = process.stdin.listeners('keypress');
-      if (!current.includes(ttyWrite)) process.stdin.on('keypress', ttyWrite);
-    }
+    for (const l of detached) process.stdin.on('keypress', l);
     try { rl.line = ''; } catch { /* older Node */ }
     rl.resume();
   };
@@ -70,6 +71,11 @@ export function arrowSelect({ title, items, start = 0, hint = '↑/↓ move · E
 
     const onKey = (str, key) => {
       if (!key) return;
+      // number keys 1-9 jump-select directly (reliability net)
+      if (str && /^[1-9]$/.test(str)) {
+        const n = parseInt(str, 10) - 1;
+        if (n < items.length) { idx = n; draw(); finish(idx); return; }
+      }
       if (key.name === 'up' || (key.ctrl && key.name === 'p')) {
         idx = (idx - 1 + items.length) % items.length;
         draw();
