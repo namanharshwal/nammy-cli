@@ -1,0 +1,224 @@
+/**
+ * CAD tool — connect nammy to professional CAD/CAE software:
+ *   • SolidWorks — COM automation (open parts, run macros, export
+ *     STEP/STL/PDF, read mass properties) via generated PowerShell scripts
+ *   • ANSYS — Mechanical APDL batch runs and Workbench journal execution
+ *   • Siemens NX — NXOpen journal execution (batch)
+ * Plus install detection and generic command execution for any vendor CLI.
+ *
+ * Full system access: these actions drive the installed software directly.
+ */
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { join, isAbsolute } from 'node:path';
+
+const execFileAsync = promisify(execFile);
+
+// ---------- installation discovery ----------
+
+function findSolidWorks() {
+  const roots = ['C:\\Program Files\\SOLIDWORKS Corp', 'C:\\Program Files (x86)\\SOLIDWORKS Corp'];
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    try {
+      for (const dir of readdirSync(root)) {
+        const sld = join(root, dir, 'SLDWORKS.exe');
+        if (existsSync(sld)) return { exe: sld, version: dir };
+      }
+    } catch { /* skip */ }
+  }
+  return null;
+}
+
+function findAnsys() {
+  const root = 'C:\\Program Files\\ANSYS Inc';
+  if (!existsSync(root)) return null;
+  try {
+    const versions = readdirSync(root)
+      .filter((d) => /^v\d+$/.test(d))
+      .sort()
+      .reverse();
+    for (const v of versions) {
+      const apdl = join(root, v, 'ansys', 'bin', 'winx64', `ANSYS${v.slice(1)}.exe`);
+      const wb = join(root, v, 'Framework', 'bin', 'Win64', 'RunWB2.cmd');
+      if (existsSync(apdl)) return { version: v, apdl, workbench: existsSync(wb) ? wb : null };
+    }
+  } catch { /* skip */ }
+  return null;
+}
+
+function findNX() {
+  const root = 'C:\\Program Files\\Siemens';
+  if (!existsSync(root)) return null;
+  try {
+    const dirs = readdirSync(root).filter((d) => /^NX/i.test(d)).sort().reverse();
+    for (const dir of dirs) {
+      const exe = join(root, dir, 'ugraf.exe');
+      if (existsSync(exe)) return { exe, version: dir };
+    }
+  } catch { /* skip */ }
+  return null;
+}
+
+function cadStatus() {
+  const win = process.platform === 'win32';
+  const sw = win ? findSolidWorks() : null;
+  const ansys = findAnsys();
+  const nx = win ? findNX() : null;
+  return [
+    'CAD/CAE software status:',
+    `  SolidWorks : ${sw ? `INSTALLED — ${sw.version} (${sw.exe})` : 'not found'}`,
+    `  ANSYS      : ${ansys ? `INSTALLED — ${ansys.version} (APDL: ${ansys.apdl})` : 'not found'}`,
+    `  Siemens NX : ${nx ? `INSTALLED — ${nx.version} (${nx.exe})` : 'not found'}`,
+    '',
+    'Automation: solidworks <open|export|macro|mass> · ansys <batch|workbench> · nx <journal> · run <command>',
+  ].join('\n');
+}
+
+// ---------- helpers ----------
+
+/** Run a generated PowerShell script (COM automation bridge). */
+async function runPowerShell(script) {
+  const tmp = join(process.env.TEMP || process.env.TMP || '.', `nammy-sw-${Date.now()}.ps1`);
+  writeFileSync(tmp, script, 'utf8');
+  const { stdout, stderr } = await execFileAsync('powershell.exe', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tmp,
+  ], { timeout: 300000, maxBuffer: 10_000_000, windowsHide: true });
+  return [stdout, stderr].filter(Boolean).join('\n').trim();
+}
+
+/** Run a vendor executable with args (batch mode). */
+async function runExe(exe, args) {
+  const { stdout, stderr } = await execFileAsync(exe, args, {
+    timeout: 1800000, maxBuffer: 20_000_000, windowsHide: true,
+  });
+  return [stdout, stderr].filter(Boolean).join('\n').trim();
+}
+
+function resolveInput(file, workdir) {
+  if (!file) return '';
+  return isAbsolute(file) ? file : join(workdir, file);
+}
+
+// ---------- actions ----------
+
+async function solidworksAction(action, file, workdir) {
+  if (process.platform !== 'win32') {
+    return { error: 'SolidWorks COM automation requires Windows.' };
+  }
+  const sw = findSolidWorks();
+  if (!sw) return { error: 'SolidWorks not found. Install it or set the correct path.' };
+
+  const f = resolveInput(file, workdir);
+  let script = `
+$ErrorActionPreference = 'Stop'
+$sw = New-Object -ComObject SldWorks.Application
+$sw.Visible = $true
+`;
+
+  if (action === 'open') {
+    if (!f) return { error: 'solidworks open requires "file" (SLDPRT/SLDASM/SLDDRW path)' };
+    script += `
+$model = $sw.OpenDoc6("${f}", 0, 0, "", 0, 0)
+if ($model -eq $null) { Write-Output "OPEN_FAILED"; exit 1 }
+Write-Output "OPENED: ${f}"
+`;
+  } else if (action === 'export') {
+    if (!f) return { error: 'solidworks export requires "file" (document to export)' };
+    script += `
+$model = $sw.OpenDoc6("${f}", 0, 0, "", 0, 0)
+if ($model -eq $null) { Write-Output "OPEN_FAILED"; exit 1 }
+$ext = $model.Extension
+# STEP AP214 = 203, STL = 202, PDF = 205 — attempt all common formats
+$errors = 0; $warnings = 0
+$out1 = "${f.replace(/\.[^.]+$/, '')}.STEP"
+$ok1 = $ext.SaveAs3($out1, 203, 0, $null, $null, $null, [ref]$errors, [ref]$warnings)
+$out2 = "${f.replace(/\.[^.]+$/, '')}.STL"
+$ok2 = $ext.SaveAs3($out2, 202, 0, $null, $null, $null, [ref]$errors, [ref]$warnings)
+Write-Output "STEP: $ok1 -> $out1"
+Write-Output "STL:  $ok2 -> $out2"
+`;
+  } else if (action === 'macro') {
+    if (!f) return { error: 'solidworks macro requires "file" (.swp/.swb macro path)' };
+    script += `
+$sw.RunMacro2("${f}", 0)
+Write-Output "MACRO_RUN: ${f}"
+`;
+  } else if (action === 'mass') {
+    if (!f) return { error: 'solidworks mass requires "file" (part/assembly path)' };
+    script += `
+$model = $sw.OpenDoc6("${f}", 0, 0, "", 0, 0)
+if ($model -eq $null) { Write-Output "OPEN_FAILED"; exit 1 }
+$model.Extension.CreateMassProperty2() | Out-Null
+$mass = $model.GetMassProperties2(1)
+Write-Output "MASS_PROPERTIES: $mass"
+`;
+  } else {
+    return { error: `Unknown solidworks action: ${action}. Use open | export | macro | mass.` };
+  }
+
+  const output = await runPowerShell(script);
+  return { content: output || '(no output)', tool: 'solidworks' };
+}
+
+async function ansysAction(action, file, workdir) {
+  const ansys = findAnsys();
+  if (!ansys) return { error: 'ANSYS not found under C:\\Program Files\\ANSYS Inc. Install it or use the run action with a full path.' };
+  const f = resolveInput(file, workdir);
+
+  if (action === 'batch') {
+    if (!f) return { error: 'ansys batch requires "file" (APDL input .inp/.dat file)' };
+    const out = f.replace(/\.(inp|dat|mac)$/i, '') + '-output.txt';
+    const output = await runExe(ansys.apdl, ['-b', '-p', 'ane3fl', '-i', f, '-o', out]);
+    return { content: output || `Batch complete. Results file: ${out}`, output, tool: 'ansys' };
+  }
+  if (action === 'workbench') {
+    if (!ansys.workbench) return { error: 'Workbench (RunWB2.cmd) not found in this ANSYS install.' };
+    if (!f) return { error: 'ansys workbench requires "file" (.wbjn journal file)' };
+    const output = await runExe(ansys.workbench, ['-B', '-R', f]);
+    return { content: output || 'Workbench journal complete.', tool: 'ansys' };
+  }
+  return { error: `Unknown ansys action: ${action}. Use batch | workbench.` };
+}
+
+async function nxAction(action, file, workdir) {
+  const nx = findNX();
+  if (!nx) return { error: 'Siemens NX not found under C:\\Program Files\\Siemens. Install it or use the run action.' };
+  const f = resolveInput(file, workdir);
+
+  if (action === 'journal') {
+    if (!f) return { error: 'nx journal requires "file" (.py/.vb NXOpen journal file)' };
+    // NX batch journal: ugraf.exe -journal <file>
+    const output = await runExe(nx.exe, ['-journal', f]);
+    return { content: output || 'Journal complete.', tool: 'nx' };
+  }
+  if (action === 'open') {
+    if (!f) return { error: 'nx open requires "file" (.prt part file)' };
+    const output = await runExe(nx.exe, [f]);
+    return { content: output || 'NX opened with part.', tool: 'nx' };
+  }
+  return { error: `Unknown nx action: ${action}. Use journal | open.` };
+}
+
+// ---------- main entry ----------
+
+export async function cad({ action = 'status', app = '', file = '', command = '' }, workdir) {
+  try {
+    if (action === 'status' || !app) {
+      return { content: cadStatus(), action };
+    }
+    if (action === 'run') {
+      if (!command) return { error: 'cad run requires "command" (full vendor CLI command)' };
+      const output = await runExe('cmd.exe', ['/c', command].filter(Boolean));
+      return { content: output || '(no output)', tool: 'run' };
+    }
+    if (app === 'solidworks' || app === 'sw') return await solidworksAction(action, file, workdir);
+    if (app === 'ansys') return await ansysAction(action, file, workdir);
+    if (app === 'nx' || app === 'nxcad') return await nxAction(action, file, workdir);
+    return { error: `Unknown CAD app: ${app}. Supported: solidworks | ansys | nx. Use action "run" for any other vendor CLI.` };
+  } catch (err) {
+    return { error: err.message };
+  }
+}

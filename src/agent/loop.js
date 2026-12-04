@@ -270,7 +270,10 @@ export class AgentLoop {
       }
     } else {
       try {
-        result = await callTool(name, input, this.workdir, this.confirmCallback);
+        // Full-access (auto) mode: execute without user confirmations —
+        // the catastrophic-command blocklist in the bash tool still applies.
+        const confirm = this.session?.autoMode ? async () => true : this.confirmCallback;
+        result = await callTool(name, input, this.workdir, confirm);
       } catch (err) {
         result = { error: err.message };
       }

@@ -75,7 +75,7 @@ export async function startChat({
 
   // ---- Header ----
   console.log(NAMMY_DIAMOND);
-  console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}${session.planMode ? '  🔒 PLAN MODE (read-only)' : ''}`, 'header'));
+  console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}${session.planMode ? '  🔒 PLAN (read-only)' : session.autoMode ? '  ⚡ AUTO (full access)' : ''}`, 'header'));
   console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}${stream ? '  (streaming)' : ''}`, 'dim'));
   if (projectInstructions) console.log(t(`  📄 Project instructions loaded (NAMMY.md)`, 'dim'));
   console.log(t('  ' + separator(), 'border'));
@@ -445,6 +445,19 @@ async function handleCommand(input, ctx) {
       return;
     }
 
+    case '/auto': {
+      const on = args[0] === 'on' ? true : args[0] === 'off' ? false : !session.autoMode;
+      session.autoMode = on;
+      if (on) {
+        if (session.planMode) { session.planMode = false; console.log(t('  🔓 Plan mode off.', 'dim')); }
+        console.log(t('  ⚡ AUTO MODE — full system access. All operations run without confirmation.', 'success'));
+        console.log(t('  Catastrophic commands (disk wipe, fork bombs) remain blocked. /auto off to disable.', 'dim'));
+      } else {
+        console.log(t('  ✅ Auto mode OFF — confirmations restored.', 'success'));
+      }
+      return;
+    }
+
     case '/plan': {
       const on = args[0] === 'on' ? true : args[0] === 'off' ? false : !session.planMode;
       session.planMode = on;
@@ -716,6 +729,7 @@ function printHelp() {
     ['/session [list|clear|switch]', 'Manage sessions'],
     ['/theme [name]', 'Switch color theme'],
     ['/plan [on|off]', 'Plan mode: read-only investigation, then approve'],
+    ['/auto [on|off]', 'AUTO mode: full system access, no confirmations'],
     ['/undo', 'Restore the last checkpointed file'],
     ['/tools', 'List all available tools'],
     ['/stats', 'Show database statistics'],

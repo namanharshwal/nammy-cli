@@ -101,7 +101,7 @@ function installGlobalGuards() {
   });
 }
 
-export async function boot({ cmd, args, modelOverride, providerOverride, stream, plan }) {
+export async function boot({ cmd, args, modelOverride, providerOverride, stream, plan, auto }) {
   installGlobalGuards();
   const config = loadConfig();
   const memory = new MemoryStore();
@@ -196,6 +196,8 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream,
   if (cmd === 'huggingface') return handleHuggingFaceCommand(args);
   if (cmd === 'costMgmt') return handleCostMgmtCommand(args);
   if (cmd === 'history') return handleHistoryCommand(args);
+  if (cmd === 'apps') return handleAppsCommand(args, getWorkdir(config));
+  if (cmd === 'cad') return handleCadCommand(args, getWorkdir(config));
   if (cmd === 'undo') {
     const { undoLatest } = await import('./checkpoints/store.js');
     const entry = undoLatest();
@@ -214,13 +216,13 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream,
       resumeId = args[resumeIdx + 1];
       args.splice(resumeIdx, 2);
     }
-    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan);
+    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan, auto);
   }
 
   // --- single-shot prompt ---
   if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt','history','theme'].includes(cmd))) {
     const prompt = [cmd, ...args].filter(Boolean).join(' ');
-    return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan);
+    return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan, auto);
   }
 
   console.log('nammy: unknown command. Run `nammy --help` for usage.');
@@ -816,7 +818,7 @@ function handleScaffoldCommand(args) {
 // ============================================================================
 // CHAT
 // ============================================================================
-async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan) {
+async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan, auto) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);
@@ -826,6 +828,7 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
   session.temperature = config.temperature;
   session.maxTokens = config.maxTokens;
   if (plan) session.planMode = true;
+  if (auto) session.autoMode = true;
 
   // Resume a previous conversation if requested
   let chatDb = new ChatDatabase();
@@ -856,7 +859,7 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
 // ============================================================================
 // SINGLE-SHOT
 // ============================================================================
-async function handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan) {
+async function handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan, auto) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);
@@ -866,6 +869,7 @@ async function handleSingleShot(config, prompt, modelOverride, providerOverride,
   session.temperature = config.temperature;
   session.maxTokens = config.maxTokens;
   if (plan) session.planMode = true;
+  if (auto) session.autoMode = true;
   let streamedText = false;
   let streamedReasoning = false;
   try {
@@ -1706,6 +1710,28 @@ async function handleCostMgmtCommand(args) {
 // ============================================================================
 // HISTORY COMMAND — structured local database of all conversations
 // ============================================================================
+async function handleAppsCommand(args, workdir) {
+  const [action, ...rest] = args;
+  const { TOOL_IMPL } = await import('./tools/registry.js');
+  const result = await TOOL_IMPL.apps(
+    { action: action || 'list', name: action === 'launch' ? rest.join(' ') : '', path: action !== 'launch' ? rest.join(' ') : '' },
+    workdir
+  );
+  console.log(result.content || result.error || '(no output)');
+  if (result.error) process.exitCode = 1;
+}
+
+async function handleCadCommand(args, workdir) {
+  const [action, app, ...rest] = args;
+  const { TOOL_IMPL } = await import('./tools/registry.js');
+  const result = await TOOL_IMPL.cad(
+    { action: action || 'status', app: app || '', file: rest.join(' '), command: args.slice(1).join(' ') },
+    workdir
+  );
+  console.log(result.content || result.error || '(no output)');
+  if (result.error) process.exitCode = 1;
+}
+
 function handleHistoryCommand(args) {
   const db = new ChatDatabase();
   const sub = args[0];

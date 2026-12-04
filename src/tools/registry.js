@@ -9,6 +9,8 @@ import { write as writeTool } from './write.js';
 import { bash } from './bash.js';
 import { grep } from './grep.js';
 import { glob } from './glob.js';
+import { apps as appsTool } from './apps.js';
+import { cad as cadTool } from './cad.js';
 import { todowrite } from './todowrite.js';
 import { fetch as fetchTool } from './fetch.js';
 import { env as envTool } from './env.js';
@@ -73,13 +75,15 @@ import { chaosMesh } from './chaosMesh.js';
 import { huggingFace as huggingface } from './huggingface.js';
 import { costMgmt } from './costMgmt.js';
 
-const TOOL_IMPL = {
+export const TOOL_IMPL = {
   read: readTool,
   write: writeTool,
   edit: editTool,
   bash,
   grep,
   glob,
+  apps: appsTool,
+  cad: cadTool,
   todowrite,
   fetch: fetchTool,
   env: envTool,
@@ -209,6 +213,16 @@ const TOOL_DEFINITIONS = {
     name: 'todowrite',
     description: 'Set the todo list state for tracking multi-step tasks.',
     parameters: { type: 'object', properties: { todos: { type: 'array', description: 'List of todo items', items: { type: 'object', properties: { content: { type: 'string', description: 'Task description' }, status: { type: 'string', enum: ['in_progress', 'completed', 'pending'], description: 'Task status' }, priority: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Task priority' }, id: { type: 'number', description: 'Unique identifier for the todo' } }, required: ['content', 'status'] } } }, required: ['todos'] },
+  },
+  apps: {
+    name: 'apps',
+    description: 'Discover and launch ANY application installed on the system (Start Menu / .desktop / /Applications), or open files with their default app — connects nammy to the user\'s desktop software.',
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'launch', 'open'], description: 'Action' }, name: { type: 'string', description: 'App name (for launch, matched against installed apps)' }, path: { type: 'string', description: 'App path or file to open' } }, required: ['action'] },
+  },
+  cad: {
+    name: 'cad',
+    description: 'Drive professional CAD/CAE software: SolidWorks (COM: open, export STEP/STL, macros, mass properties), ANSYS (APDL batch, Workbench journals), Siemens NX (NXOpen journals) — plus install detection and generic vendor-CLI execution.',
+    parameters: { type: 'object', properties: { action: { type: 'string', description: 'status | open | export | macro | mass | batch | workbench | journal | run' }, app: { type: 'string', description: 'solidworks | ansys | nx (required except for status/run)' }, file: { type: 'string', description: 'Part/assembly/drawing/input file' }, command: { type: 'string', description: 'Full vendor CLI command (for the run action)' } } },
   },
   fetch: {
     name: 'fetch',
