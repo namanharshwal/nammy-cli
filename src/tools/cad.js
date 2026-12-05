@@ -13,7 +13,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, dirname, isAbsolute } from 'node:path';
+import path, { join, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const import_dir = dirname(fileURLToPath(import.meta.url));
 
