@@ -95,6 +95,15 @@ export async function startChat({
     const input = line.trim();
     if (!input) { prompt(); return; }
     recordPrompt(input);
+    try {
+      const { runHooks } = await import('../agent/hooks.js');
+      const hook = await runHooks('UserPromptSubmit', { prompt: input }, session.workdir);
+      if (hook.blocked) {
+        console.log(t('  ⛔ Prompt blocked by hook: ' + (hook.reason || 'no reason'), 'error'));
+        prompt();
+        return;
+      }
+    } catch { /* hooks must never break the REPL */ }
 
     // ---- Slash commands ----
     if (input.startsWith('/')) {
@@ -460,6 +469,13 @@ async function handleCommand(input, ctx) {
       if (session.planMode) console.log(t('     🔒 plan mode active', 'dim'));
       if (session.autoMode) console.log(t('     ⚡ auto mode (full access)', 'dim'));
       if ((session.touchedFiles || []).length) console.log(t(`     📝 touched files: ${session.touchedFiles.join(', ')}`, 'dim'));
+      return;
+    }
+
+    case '/skills': {
+      const { TOOL_IMPL } = await import('../tools/registry.js');
+      const r = await TOOL_IMPL.skill({ action: args[0] || 'list', name: args[1] || '' }, session.workdir);
+      console.log(t('  ' + (r.content || r.error || '(no output)'), r.error ? 'error' : 'dim'));
       return;
     }
 

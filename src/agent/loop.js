@@ -16,6 +16,8 @@ import { ChatDatabase } from '../database/index.js';
 import { snapshotFile } from '../checkpoints/store.js';
 import { isAbsolute, join as joinPath } from 'node:path';
 import { estimateTokens, needsCompaction, compactHistory, MAX_COMPACT_ATTEMPTS } from './context-engine.js';
+import { runHooks } from '../agent/hooks.js';
+import { skillsPromptSnippet, loadSkill } from '../skills/index.js';
 
 /** Absolute-path resolution shared by checkpointing (same rule as file tools). */
 function resolveTargetPath(p, workdir) {
@@ -151,6 +153,7 @@ export class AgentLoop {
       : '';
 
     const memoryFacts = this.memory?.list?.() || [];
+    const skillsSnippet = skillsPromptSnippet(this.workdir);
     const memoryText = memoryFacts.length > 0
       ? `\n## Persistent Memory:\n${memoryFacts.map((m) => `- ${m.key}: ${m.value}`).join('\n')}`
       : '';
@@ -158,7 +161,7 @@ export class AgentLoop {
     const systemPrompt = SYSTEM_PROMPT_TEMPLATE
       .replace('{{TOOLS}}', toolDescriptions)
       .replace('{{PROJECT_INSTRUCTIONS}}', projectInstructions + planModeNotice)
-      .replace('{{MEMORY}}', memoryText);
+      .replace('{{MEMORY}}', memoryText + skillsSnippet);
 
     const messages = [
       { role: 'system', content: systemPrompt },
@@ -303,6 +306,17 @@ export class AgentLoop {
       } catch { /* checkpointing must never break the tool call */ }
     }
 
+    // PreToolUse hooks: may block the action
+    try {
+      const hook = await runHooks('PreToolUse', { tool_name: name, tool_input: input }, this.workdir);
+      if (hook.blocked) {
+        result = { error: 'Blocked by hook: ' + (hook.reason || name), blockedByHook: true };
+        try { this.chatDb.addToolCall(name, input, result, 0); } catch { /* best effort */ }
+        this.onToolCall?.(name, input, result);
+        return result;
+      }
+    } catch { /* hooks must never break the tool call */ }
+
     // Handle MCP tools
     if (name.startsWith('mcp__')) {
       try {
@@ -326,6 +340,11 @@ export class AgentLoop {
     try {
       this.chatDb.addToolCall(name, input, result, Date.now() - start);
     } catch { /* don't fail the tool call if db write fails */ }
+
+    // PostToolUse hooks: side effects (format, lint, notify) — never block
+    try {
+      await runHooks('PostToolUse', { tool_name: name, tool_input: input, tool_result: result }, this.workdir);
+    } catch { /* hooks must never break the tool call */ }
 
     this.onToolCall?.(name, input, result);
 

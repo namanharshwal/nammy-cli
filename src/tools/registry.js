@@ -10,6 +10,7 @@ import { bash } from './bash.js';
 import { grep } from './grep.js';
 import { glob } from './glob.js';
 import { apps as appsTool } from './apps.js';
+import { skill as skillTool } from './skill.js';
 import { cad as cadTool } from './cad.js';
 import { todowrite } from './todowrite.js';
 import { fetch as fetchTool } from './fetch.js';
@@ -84,6 +85,7 @@ export const TOOL_IMPL = {
   glob,
   apps: appsTool,
   cad: cadTool,
+  skill: skillTool,
   todowrite,
   fetch: fetchTool,
   env: envTool,
@@ -218,6 +220,11 @@ const TOOL_DEFINITIONS = {
     name: 'apps',
     description: 'Discover and launch ANY application installed on the system (Start Menu / .desktop / /Applications), or open files with their default app — connects nammy to the user\'s desktop software.',
     parameters: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'launch', 'open'], description: 'Action' }, name: { type: 'string', description: 'App name (for launch, matched against installed apps)' }, path: { type: 'string', description: 'App path or file to open' } }, required: ['action'] },
+  },
+  skill: {
+    name: 'skill',
+    description: 'Load a packaged workflow (skill) for the current task. Skills live in .nammy/skills/<name>/SKILL.md. Use action "list" to discover, "run" to load full instructions.',
+    parameters: { type: 'object', properties: { action: { type: 'string', enum: ['list', 'run'], description: 'Action' }, name: { type: 'string', description: 'Skill name (for run)' } } },
   },
   cad: {
     name: 'cad',
