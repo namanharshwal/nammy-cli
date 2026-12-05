@@ -15,7 +15,7 @@ On your machine. With your models. Across every OS and chip you own.
 [![Node](https://img.shields.io/badge/node-18%2B-339933.svg)](https://nodejs.org/)
 [![Platforms](https://img.shields.io/badge/Win%20%7C%20macOS%20%7C%20Linux%20%7C%20ARM64-blue.svg)](#-verified-platforms)
 
-[Get Started](#-install) · [Connect a Model](#-connect-a-model) · [Use Cases](#-use-cases) · [Commands](#-command-reference)
+[**Complete Setup Guide**](SETUP-GUIDE.md) · [Get Started](#-install) · [Connect a Model](#-connect-a-model) · [Use Cases](#-use-cases) · [Commands](#-command-reference)
 
 </div>
 

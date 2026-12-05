@@ -11,6 +11,7 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import fs from 'node:fs';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 
@@ -18,14 +19,41 @@ const execFileAsync = promisify(execFile);
 
 // ---------- installation discovery ----------
 
-function findSolidWorks() {
-  const roots = ['C:\\Program Files\\SOLIDWORKS Corp', 'C:\\Program Files (x86)\\SOLIDWORKS Corp'];
-  for (const root of roots) {
-    if (!existsSync(root)) continue;
+/** All existing fixed-drive roots (C:, E:, ...) — installs live on custom drives too. */
+function driveRoots() {
+  const roots = [];
+  if (process.platform !== 'win32') return roots;
+  for (const letter of 'CDEFGHIJ') {
+    const root = letter + ':\\';
     try {
-      for (const dir of readdirSync(root)) {
-        const sld = join(root, dir, 'SLDWORKS.exe');
-        if (existsSync(sld)) return { exe: sld, version: dir };
+      if (existsSync(root)) roots.push(root);
+    } catch { /* skip */ }
+  }
+  return roots;
+}
+
+function findSolidWorks() {
+  const candidates = [];
+  for (const root of driveRoots()) {
+    candidates.push(path.join(root, 'Program Files', 'SOLIDWORKS Corp'));
+    candidates.push(path.join(root, 'Program Files (x86)', 'SOLIDWORKS Corp'));
+    // custom installs: <drive>\Solidworks NNNN Data\ or <drive>\SolidWorks*\
+    try { for (const d of fs.readdirSync(root)) {
+      if (/solidworks/i.test(d)) {
+        candidates.push(path.join(root, d));
+        try {
+          for (const sub of fs.readdirSync(path.join(root, d))) {
+            if (/solidworks/i.test(sub)) candidates.push(path.join(root, d, sub));
+          }
+        } catch { /* skip */ }
+      }
+    } } catch { /* skip */ }
+  }
+  for (const c of candidates) {
+    try {
+      for (const dir of fs.readdirSync(c)) {
+        const exe = path.join(c, dir, 'SLDWORKS.exe');
+        if (fs.existsSync(exe)) return { exe, version: dir };
       }
     } catch { /* skip */ }
   }
@@ -33,19 +61,18 @@ function findSolidWorks() {
 }
 
 function findAnsys() {
-  const root = 'C:\\Program Files\\ANSYS Inc';
-  if (!existsSync(root)) return null;
-  try {
-    const versions = readdirSync(root)
-      .filter((d) => /^v\d+$/.test(d))
-      .sort()
-      .reverse();
-    for (const v of versions) {
-      const apdl = join(root, v, 'ansys', 'bin', 'winx64', `ANSYS${v.slice(1)}.exe`);
-      const wb = join(root, v, 'Framework', 'bin', 'Win64', 'RunWB2.cmd');
-      if (existsSync(apdl)) return { version: v, apdl, workbench: existsSync(wb) ? wb : null };
-    }
-  } catch { /* skip */ }
+  for (const root of driveRoots()) {
+    const base = path.join(root, 'ANSYS Inc');
+    if (!fs.existsSync(base)) continue;
+    try {
+      const versions = fs.readdirSync(base).filter((d) => /^v\d+$/.test(d)).sort().reverse();
+      for (const v of versions) {
+        const apdl = path.join(base, v, 'ansys', 'bin', 'winx64', `ANSYS${v.slice(1)}.exe`);
+        const wb = path.join(base, v, 'Framework', 'bin', 'Win64', 'RunWB2.cmd');
+        if (fs.existsSync(apdl)) return { version: v, apdl, workbench: fs.existsSync(wb) ? wb : null };
+      }
+    } catch { /* skip */ }
+  }
   return null;
 }
 
