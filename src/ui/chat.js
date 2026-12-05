@@ -49,6 +49,7 @@ export async function startChat({
   // consumers on one stdin corrupt each other's display (especially on
   // Windows), so pickers run with the interface fully closed.
   let rl = null;
+  let busy = false;
   const createChatRl = () => {
     const iface = createInterface({
       input: process.stdin,
@@ -103,6 +104,15 @@ export async function startChat({
     }
 
     // ---- Regular task ----
+    if (busy) {
+      // Agent is mid-run: queue the message — the agent reads it after the
+      // current tool call finishes (Claude Code's queued-message behavior).
+      session.queuedFeedback = session.queuedFeedback || [];
+      session.queuedFeedback.push(input);
+      console.log(t('  📥 queued — the agent will read this after the current step', 'dim'));
+      return;
+    }
+    busy = true;
     const useStreaming = !!stream;
     let streamedReasoning = false;
     let streamedText = false;
@@ -124,6 +134,7 @@ export async function startChat({
         provider: providerHolder.current, modelInfo, session,
         maxIterations: session.maxIterations,
         stream, mcpManager, memory, confirmCallback, chatDb,
+        onNotice: (note) => console.log(t(`  ⚙ ${note}`, 'dim')),
         onReasoning: (delta) => {
           if (spinner) spinner.stop();
           if (!streamedReasoning) { process.stdout.write(t('\n  💭 ', 'dim')); streamedReasoning = true; }
@@ -175,6 +186,7 @@ export async function startChat({
       if (!done(result)) meta.push(`incomplete`);
       if (meta.length) console.log(t(`  ${meta.join(' · ')}`, 'dim'));
       console.log('');
+      busy = false;
 
       // Recording (user msg, tool calls, assistant reply) happens inside the
       // agent loop via the shared chatDb — one source of truth, no dupes.
@@ -185,6 +197,7 @@ export async function startChat({
       console.log('');
       console.log(t(`  ❌ Error: ${err.message}`, 'error'));
       console.log('');
+      busy = false;
     }
 
     prompt();
@@ -431,6 +444,22 @@ async function handleCommand(input, ctx) {
       });
       console.log('');
       if (level) await applyReasoningLevel(ctx, cfg, modelInfo, session, level);
+      return;
+    }
+
+    case '/context': {
+      const { estimateTokens } = await import('../agent/context-engine.js');
+      const window = session.contextWindow ?? 128_000;
+      const used = estimateTokens(session.history || []);
+      const pct = Math.min(100, Math.round((used / window) * 100));
+      const barLen = 30;
+      const filled = Math.round((pct / 100) * barLen);
+      const bar = '█'.repeat(filled) + '░'.repeat(barLen - filled);
+      console.log(t(`  📊 Context usage:`, 'info'));
+      console.log(t(`     [${bar}] ${pct}%  (${used.toLocaleString()} / ${window.toLocaleString()} tokens)`, used / window > 0.75 ? 'error' : 'dim'));
+      if (session.planMode) console.log(t('     🔒 plan mode active', 'dim'));
+      if (session.autoMode) console.log(t('     ⚡ auto mode (full access)', 'dim'));
+      if ((session.touchedFiles || []).length) console.log(t(`     📝 touched files: ${session.touchedFiles.join(', ')}`, 'dim'));
       return;
     }
 
@@ -730,6 +759,7 @@ function printHelp() {
     ['/theme [name]', 'Switch color theme'],
     ['/plan [on|off]', 'Plan mode: read-only investigation, then approve'],
     ['/auto [on|off]', 'AUTO mode: full system access, no confirmations'],
+    ['/context', 'Show context window usage'],
     ['/undo', 'Restore the last checkpointed file'],
     ['/tools', 'List all available tools'],
     ['/stats', 'Show database statistics'],

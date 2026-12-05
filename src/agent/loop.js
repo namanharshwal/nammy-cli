@@ -15,6 +15,7 @@ import { c } from '../ui/index.js';
 import { ChatDatabase } from '../database/index.js';
 import { snapshotFile } from '../checkpoints/store.js';
 import { isAbsolute, join as joinPath } from 'node:path';
+import { estimateTokens, needsCompaction, compactHistory, MAX_COMPACT_ATTEMPTS } from './context-engine.js';
 
 /** Absolute-path resolution shared by checkpointing (same rule as file tools). */
 function resolveTargetPath(p, workdir) {
@@ -105,6 +106,22 @@ export class AgentLoop {
       this.chatDb.addUserMessage(prompt);
     } catch { /* recording must never break the agent */ }
 
+    // System reminder: files this agent edited in PREVIOUS turns may have
+    // changed on disk — surface them once so the model re-reads before edits.
+    let reminders = '';
+    if (Array.isArray(this.session.touchedFiles) && this.session.touchedFiles.length > 0) {
+      reminders = `\n\n<system-reminder>Files you edited previously (verify with read before further edits if the user may have changed them): ${this.session.touchedFiles.join(', ')}</system-reminder>`;
+      this.session.touchedFiles = [];
+    }
+    // Queued user feedback typed while a previous step was running — the
+    // agent reads it now, within the same conversational flow.
+    let queued = '';
+    if (Array.isArray(this.session.queuedFeedback) && this.session.queuedFeedback.length > 0) {
+      queued = `\n\n<user-feedback-while-busy>The user sent these while the previous step was running (in order):\n${this.session.queuedFeedback.map((m) => '- ' + m).join('\n')}</user-feedback-while-busy>`;
+      this.session.queuedFeedback = [];
+    }
+    const effectivePrompt = prompt + reminders + queued;
+
     const tools = [...getToolDefinitions()];
     // Add MCP tools if connected
     if (this.mcpManager) {
@@ -146,7 +163,7 @@ export class AgentLoop {
     const messages = [
       { role: 'system', content: systemPrompt },
       ...(this.session.history || []),
-      { role: 'user', content: prompt },
+      { role: 'user', content: effectivePrompt },
     ];
 
     let usageTotals = null;
@@ -161,6 +178,23 @@ export class AgentLoop {
     };
 
     for (let iter = 0; iter < this.maxIterations; iter++) {
+      // Auto-compaction: summarize older history near the context limit.
+      const contextWindow = this.session?.contextWindow ?? 128_000;
+      if (this.session?.autoCompact !== false && needsCompaction(messages, contextWindow)) {
+        if ((this.session.compactAttempts ?? 0) < MAX_COMPACT_ATTEMPTS) {
+          try {
+            this.onNotice?.('compacting conversation history…');
+            const res = await compactHistory(this.provider, messages);
+            messages.length = 0;
+            messages.push(...res.messages);
+            this.session.compactAttempts = (this.session.compactAttempts ?? 0) + 1;
+            this.onNotice?.(`compacted ${res.compactedMessages} messages (${res.tokensBefore} → ${res.tokensAfter} est. tokens)`);
+          } catch {
+            this.session.compactAttempts = (this.session.compactAttempts ?? 0) + 1;
+            this.onNotice?.('compaction failed — continuing with full history');
+          }
+        }
+      }
       const result = await this.provider.chat(messages, tools, {
         // Accuracy over chattiness: low temperature for precise answers.
         // Generous output budget so reasoning models never truncate mid-thought.
@@ -246,6 +280,15 @@ export class AgentLoop {
       this.onToolCall?.(name, input, result);
       return result;
     }
+    // Track touched files for cross-turn system reminders.
+    if (['write', 'edit', 'mv'].includes(name)) {
+      try {
+        if (!Array.isArray(this.session.touchedFiles)) this.session.touchedFiles = [];
+        const p = name === 'mv' ? input?.destination : input?.path;
+        if (p && !this.session.touchedFiles.includes(p)) this.session.touchedFiles.push(p);
+      } catch { /* bookkeeping must never break the tool call */ }
+    }
+
     // Checkpoint files BEFORE mutation so /undo can restore the prior state.
     const CHECKPOINT_TOOLS = new Set(['write', 'edit', 'rm', 'mv']);
     if (CHECKPOINT_TOOLS.has(name)) {
