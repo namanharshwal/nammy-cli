@@ -83,3 +83,7 @@ tasks.json
 memory.json
 export.json
 profiles/
+
+__pycache__/
+*.pyc
+nammy_sw_*.py

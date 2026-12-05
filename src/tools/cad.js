@@ -13,7 +13,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, isAbsolute } from 'node:path';
+import { join, dirname, isAbsolute } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const import_dir = dirname(fileURLToPath(import.meta.url));
 
 const execFileAsync = promisify(execFile);
 
@@ -229,6 +231,67 @@ async function nxAction(action, file, workdir) {
   return { error: `Unknown nx action: ${action}. Use journal | open.` };
 }
 
+// ---------- SolidWorks creation layer (Python COM scripts) ----------
+
+/** Resolve a working Python interpreter (COM deps live in the real install). */
+async function resolvePython() {
+  if (process.env.NAMMY_PYTHON) return process.env.NAMMY_PYTHON;
+  if (process.platform === 'win32') {
+    try {
+      const { stdout } = await execFileAsync('py', ['-3', '-c', 'import sys; print(sys.executable)'], { timeout: 10_000, windowsHide: true });
+      if (stdout.trim()) return stdout.trim();
+    } catch { /* launcher missing */ }
+  }
+  for (const candidate of ['python3', 'python']) {
+    try {
+      const { stdout } = await execFileAsync(candidate, ['-c', 'import sys; print(sys.executable)'], { timeout: 10_000, windowsHide: true });
+      if (stdout.trim()) return stdout.trim();
+    } catch { /* try next */ }
+  }
+  return 'python';
+}
+
+/** Provision the boilerplate module next to the user's script. */
+function provisionBoilerplate(workdir) {
+  const boilerplate = fs.readFileSync(join(import_dir, '..', 'cad', 'sw_boilerplate.py'), 'utf8');
+  const target = join(workdir, 'nammy_sw_utils.py');
+  fs.writeFileSync(target, boilerplate, 'utf8');
+  return target;
+}
+
+/** Verify a live SolidWorks connection (boots if needed, dismisses modals). */
+async function swConnect() {
+  if (process.platform !== 'win32') return { error: 'SolidWorks COM automation requires Windows.' };
+  const sw = findSolidWorks();
+  if (!sw) return { error: 'SolidWorks not found on any drive. Install it or use the run action with a full path.' };
+  const workdir = process.cwd();
+  provisionBoilerplate(workdir);
+  const script = join(workdir, 'nammy_sw_connect.py');
+  fs.writeFileSync(script, `
+from nammy_sw_utils import connect_sw_reliable, safe_call
+sw = connect_sw_reliable()
+print('CONNECTED:', safe_call(sw.RevisionNumber))
+`, 'utf8');
+  const py = await resolvePython();
+  const { stdout, stderr } = await execFileAsync(py, [script], { timeout: 180000, windowsHide: true });
+  return { content: [stdout, stderr].filter(Boolean).join('\n').trim() || 'connected', tool: 'solidworks-connect' };
+}
+
+/** Execute an agent/user Python COM script with the boilerplate importable. */
+async function swRunScript(file, workdir) {
+  if (process.platform !== 'win32') return { error: 'SolidWorks COM automation requires Windows.' };
+  const scriptPath = resolveInput(file, workdir);
+  if (!scriptPath || !fs.existsSync(scriptPath)) {
+    return { error: 'solidworks script requires "file" (path to a Python automation script)' };
+  }
+  provisionBoilerplate(path.dirname(scriptPath));
+  const py = await resolvePython();
+  const { stdout, stderr } = await execFileAsync(py, [scriptPath], {
+    timeout: 1800000, maxBuffer: 20_000_000, windowsHide: true, cwd: path.dirname(scriptPath),
+  });
+  return { content: [stdout, stderr].filter(Boolean).join('\n').trim() || '(no output)', tool: 'solidworks-script' };
+}
+
 // ---------- main entry ----------
 
 export async function cad({ action = 'status', app = '', file = '', command = '' }, workdir) {
@@ -241,7 +304,13 @@ export async function cad({ action = 'status', app = '', file = '', command = ''
       const output = await runExe('cmd.exe', ['/c', command].filter(Boolean));
       return { content: output || '(no output)', tool: 'run' };
     }
-    if (app === 'solidworks' || app === 'sw') return await solidworksAction(action, file, workdir);
+    // SolidWorks CREATION layer: run agent-written Python COM scripts with
+    // the battle-tested connection boilerplate auto-provisioned.
+    if (app === 'solidworks' || app === 'sw') {
+      if (action === 'connect') return await swConnect();
+      if (action === 'script') return await swRunScript(file, workdir);
+      return await solidworksAction(action, file, workdir);
+    }
     if (app === 'ansys') return await ansysAction(action, file, workdir);
     if (app === 'nx' || app === 'nxcad') return await nxAction(action, file, workdir);
     return { error: `Unknown CAD app: ${app}. Supported: solidworks | ansys | nx. Use action "run" for any other vendor CLI.` };

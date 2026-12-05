@@ -131,6 +131,18 @@ nammy cad solidworks export "assembly.SLDASM"     # STEP + STL
 nammy cad solidworks mass "part.SLDPRT"           # mass properties
 nammy cad ansys batch "analysis.inp"              # APDL solve
 nammy cad nx journal "automation.py"              # NXOpen journal
+
+CREATE designs and assemblies: the agent writes a Python COM script
+(using the auto-provisioned nammy_sw_utils.py boilerplate that handles
+every SolidWorks pitfall — orphan processes, startup modals, COM
+variants), then nammy executes it against your real SolidWorks:
+
+  nammy cad solidworks connect          # reliable boot/attach (prints rev)
+  nammy cad solidworks script "make_bracket.py"
+
+In chat (with --auto): *"create a 60x40x20 mm bracket in SolidWorks,
+save as bracket.SLDPRT, export STEP"* — the agent writes and runs the
+script itself. Verified live: SolidWorks 2024 Rev 32.1.0 connects.
 ```
 In chat: *"open the bracket in SolidWorks and export STEP"* — the agent drives it.
 
