@@ -182,7 +182,10 @@ export class AgentLoop {
       usageTotals.prompt += p; usageTotals.completion += c2; usageTotals.total += t || (p + c2);
     };
 
-    for (let iter = 0; iter < this.maxIterations; iter++) {
+    // AUTO mode works continuously — no iteration cap. The loop only
+    // exits when the model produces a final answer (done).
+    const maxIter = this.session?.autoMode ? Infinity : this.maxIterations;
+    for (let iter = 0; iter < maxIter; iter++) {
       // Auto-compaction: summarize older history near the context limit.
       const contextWindow = this.session?.contextWindow ?? 128_000;
       if (this.session?.autoCompact !== false && needsCompaction(messages, contextWindow)) {
@@ -212,25 +215,27 @@ export class AgentLoop {
       if (this.stream && this.onToken) result.streamed = true;
       accumulateUsage(result.usage);
 
-      // Reasoning-token ceiling: thinking models can exhaust the output
-      // budget mid-thought (finish_reason 'length', empty text, no tool
-      // calls). Escalate the budget and keep working instead of dying.
+      // Output-budget continuation: when any call is cut off mid-generation
+      // (finish_reason 'length'), CONTINUE in a fresh call — indefinitely.
+      // The per-call budget grows up to the physical window; compaction
+      // keeps the context side clean, so work never has to stop.
       const LEN = (r) => r.finishReason === 'length' || r.finishReason === 'max_tokens';
-      if (LEN(result) && (!result.toolCalls || result.toolCalls.length === 0)) {
-        const cap = 32768;
+      if (LEN(result)) {
+        const window = this.session?.contextWindow ?? 128_000;
+        const promptEst = estimateTokens(messages) + 1024;
+        const headroom = Math.max(4096, window - promptEst);
         const cur = this.session?.maxTokens ?? 8192;
-        if (cur < cap) {
-          const next = Math.min(cap, cur * 2);
-          this.session.maxTokens = next;
-          messages.push({
-            role: 'user',
-            content: '<system-reminder>Your previous reasoning was cut off by the output-token budget before reaching an answer. Do NOT re-deliberate: skip analysis, call a tool or write the final answer NOW, using what you already worked out.</system-reminder>',
-          });
-          this.onNotice?.(`reasoning hit the token ceiling — raised budget to ${next} and retrying`);
-          continue; // next iteration with the bigger budget
+        if (cur < headroom) {
+          this.session.maxTokens = Math.min(headroom, cur * 2);
+          this.onNotice?.(`output budget reached — continuing with ${this.session.maxTokens} tokens`);
+        } else {
+          this.onNotice?.('output budget reached — continuing…');
         }
-        this.onNotice?.('reasoning hit the maximum token budget (32768)');
-        // fall through: report clearly below instead of returning empty
+        messages.push({
+          role: 'user',
+          content: '<system-reminder>Your previous response was cut off by the output-token budget mid-generation. CONTINUE exactly where you stopped — no repetition, no re-deliberation, no apologies. If you were writing code or file content, continue writing it from the cut point.</system-reminder>',
+        });
+        continue; // unbounded continuation
       }
 
     // If plain text response, we're done
