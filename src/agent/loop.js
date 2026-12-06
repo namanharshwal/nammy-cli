@@ -222,6 +222,10 @@ export class AgentLoop {
         if (cur < cap) {
           const next = Math.min(cap, cur * 2);
           this.session.maxTokens = next;
+          messages.push({
+            role: 'user',
+            content: '<system-reminder>Your previous reasoning was cut off by the output-token budget before reaching an answer. Do NOT re-deliberate: skip analysis, call a tool or write the final answer NOW, using what you already worked out.</system-reminder>',
+          });
           this.onNotice?.(`reasoning hit the token ceiling — raised budget to ${next} and retrying`);
           continue; // next iteration with the bigger budget
         }

@@ -228,7 +228,7 @@ const TOOL_DEFINITIONS = {
   },
   cad: {
     name: 'cad',
-    description: 'Drive professional CAD/CAE software. SolidWorks — TO CREATE parts/assemblies: write a Python COM script (import nammy_sw_utils auto-provisioned boilerplate: connect_sw_reliable(), new_mmgs_part(sw), save_as(doc, path)) and call action=script; VBA .bas macros do NOT run via the macro action (RunMacro2 needs compiled .swp/.swb). Also: open, export STEP/STL, mass properties. ANSYS: APDL batch, Workbench journals. Siemens NX: NXOpen journals. Install detection + generic vendor-CLI run.',
+    description: 'Drive professional CAD/CAE software. SolidWorks — TO CREATE parts/assemblies: write ONE complete Python COM script in a single step — embed all design decisions (dimensions, features, file paths) as constants in the code, import nammy_sw_utils (auto-provisioned boilerplate: connect_sw_reliable(), new_mmgs_part(sw), save_as(doc, path)) and call action=script. Do NOT deliberate design alternatives in reasoning — decide in the script. VBA .bas macros do NOT run via the macro action (RunMacro2 needs compiled .swp/.swb). Also: open, export STEP/STL, mass properties. ANSYS: APDL batch, Workbench journals. Siemens NX: NXOpen journals. Install detection + generic vendor-CLI run.',
     parameters: { type: 'object', properties: { action: { type: 'string', description: 'status | open | export | macro | mass | batch | workbench | journal | run' }, app: { type: 'string', description: 'solidworks | ansys | nx (required except for status/run)' }, file: { type: 'string', description: 'Part/assembly/drawing/input file' }, command: { type: 'string', description: 'Full vendor CLI command (for the run action)' } } },
   },
   fetch: {
