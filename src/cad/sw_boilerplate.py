@@ -143,6 +143,25 @@ def get_dynamic_sw():
     ole = getattr(ao, '_oleobj_', ao)
     return win32com.client.dynamic.Dispatch(ole)
 
+def fresh_doc():
+    """FRESH SolidWorks + active doc via the STATIC (gen_py) binding.
+    The dynamic ROT wrapper loses members (GetFirstDocument/SaveAs3 ->
+    'Member not found'); the typed binding resolves everything."""
+    import win32com.client
+    ao = win32com.client.GetActiveObject('SldWorks.Application')
+    try:
+        sw2 = win32com.client.Dispatch(ao)   # static via generated typelib
+    except Exception:
+        import win32com.client.dynamic
+        ole = getattr(ao, '_oleobj_', ao)
+        sw2 = win32com.client.dynamic.Dispatch(ole)
+    doc2 = None
+    try:
+        doc2 = sw2.ActiveDoc
+    except Exception:
+        pass
+    return sw2, doc2
+
 def safe_call(attr):
     """Zero-arg methods vs properties differ between bindings."""
     return attr() if callable(attr) else attr
@@ -390,12 +409,58 @@ def fillet_last_feature_edge(doc, radius_m, pick_point_m):
         None, None, None, None, None, None, None
     )
 
-def finish(doc, path):
-    """Save the design and CLOSE its window — no window pile-up."""
-    save_as(doc, path)
+def fillet_edge(doc, radius_m, pick_points):
+    """Fillet an edge picked by the FIRST successful 3D point from
+    pick_points (list of (x,y,z) candidates lying on the target edge)."""
+    for pt in pick_points:
+        doc.ClearSelection2(True)
+        ok = doc.Extension.SelectByID2(
+            '', 'EDGE', pt[0], pt[1], pt[2], False, 0, NULL_DISP, 0)
+        if ok:
+            feat = doc.FeatureManager.FeatureFillet3(
+                radius_m, 0, False, False,
+                False, False, 0, 0, False, 0, 0, 0, 0, 0,
+                False, False, False,
+                None, None, None, None, None, None, None)
+            if feat is not None:
+                return feat
+    raise RuntimeError('No edge found at any candidate pick point')
+
+def set_appearance(doc, rgb, alpha=0.0):
+    """Set model appearance: rgb=(r,g,b) 0-1 floats."""
+    vals = [rgb[0], rgb[1], rgb[2], 1.0, 0.6, 0.35, 0.3, alpha, 0.0]
+    doc.MaterialPropertyValues = vals
+
+def mass_properties(doc):
+    """Return mass-properties object (volume, mass) or None."""
     try:
-        title = safe_call(doc.GetTitle)
-        sw.CloseDoc(title)
+        return doc.GetMassProperties2(1)
+    except Exception:
+        try:
+            return doc.GetMassProperties()
+        except Exception:
+            return None
+
+def finish(doc, path, sw=None):
+    """Save, verify on disk, then CLOSE the document window — via a FRESH
+    GetActiveObject reference (stale refs break SaveAs3/CloseDoc)."""
+    try:
+        if os.path.exists(path):
+            os.remove(path)
     except Exception:
         pass
-    return os.path.exists(path)
+    saved = False
+    try:
+        sw2, doc2 = fresh_doc()
+        target = doc2 if doc2 is not None else doc
+        target.SaveAs3(path, 0, 1)
+        saved = os.path.exists(path)
+    except Exception as e:
+        print('save error:', str(e)[:120])
+    try:
+        sw2, doc2 = fresh_doc()
+        if doc2 is not None:
+            sw2.CloseDoc(safe_call(doc2.GetTitle))
+    except Exception:
+        pass
+    return saved

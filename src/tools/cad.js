@@ -255,6 +255,27 @@ async function resolvePython() {
   return 'python';
 }
 
+/**
+ * If SolidWorks was NOT running before our script, it was booted by us —
+ * close it after the run to prevent window/process pile-up.
+ */
+async function cleanupIfWeBooted(hadRunning, py) {
+  if (hadRunning) return;
+  try {
+    await execFileAsync('taskkill', ['/IM', 'SLDWORKS.exe', '/F'], { timeout: 15000, windowsHide: true });
+  } catch { /* not running — fine */ }
+  try {
+    await execFileAsync('taskkill', ['/IM', 'sldprocmon.exe', '/F'], { timeout: 10000, windowsHide: true });
+  } catch { /* fine */ }
+}
+
+async function solidworksWasRunning() {
+  try {
+    const { stdout } = await execFileAsync('tasklist', ['/FI', 'IMAGENAME eq SLDWORKS.exe'], { timeout: 10000, windowsHide: true });
+    return /SLDWORKS.exe/i.test(stdout);
+  } catch { return true; }
+}
+
 /** Provision the boilerplate module next to the user's script. */
 function provisionBoilerplate(workdir) {
   const boilerplate = fs.readFileSync(join(import_dir, '..', 'cad', 'sw_boilerplate.py'), 'utf8');
@@ -288,11 +309,18 @@ async function swRunScript(file, workdir) {
   if (!scriptPath || !fs.existsSync(scriptPath)) {
     return { error: 'solidworks script requires "file" (path to a Python automation script)' };
   }
+  // Was SolidWorks running before us? If not, we boot + close it after.
+  let hadRunning = true;
+  try {
+    const { stdout } = await execFileAsync('tasklist', ['/FI', 'IMAGENAME eq SLDWORKS.exe'], { timeout: 10000, windowsHide: true });
+    hadRunning = /SLDWORKS\.exe/i.test(stdout);
+  } catch { hadRunning = true; }
   provisionBoilerplate(path.dirname(scriptPath));
   const py = await resolvePython();
   const { stdout, stderr } = await execFileAsync(py, [scriptPath], {
     timeout: 1800000, maxBuffer: 20_000_000, windowsHide: true, cwd: path.dirname(scriptPath),
   });
+  await cleanupIfWeBooted(hadRunning, py);
   return { content: [stdout, stderr].filter(Boolean).join('\n').trim() || '(no output)', tool: 'solidworks-script' };
 }
 
