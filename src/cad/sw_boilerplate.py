@@ -5,6 +5,7 @@
 # Patterns proven on SolidWorks 2024 (140-part autonomous robot build).
 # ============================================================================
 import os
+import math
 import time
 import glob
 import ctypes
@@ -318,6 +319,83 @@ def save_as(doc, path):
     # checking the file on disk instead of trusting the return value.
     try:
         doc.SaveAs3(path, 0, 1)
+    except Exception:
+        pass
+    return os.path.exists(path)
+# ============================================================================
+# PROFESSIONAL DESIGN HELPERS — curves, revolve-with-axis, fillet, finish
+# ============================================================================
+
+def sketch_spline(doc, points_m):
+    """Smooth spline through points [(x,y), ...] in the active sketch (meters)."""
+    doc.SketchManager.AddToDB = True
+    flat = double_array([c for p in points_m for c in (p[0], p[1], 0.0)])
+    spline = doc.SketchManager.CreateSpline2(flat, False)
+    doc.SketchManager.AddToDB = False
+    return spline
+
+def sketch_arc(doc, cx_m, cy_m, r_m, a1_rad, a2_rad):
+    """Arc in the active sketch (angles in radians, sketch plane z=0)."""
+    doc.SketchManager.AddToDB = True
+    arc = doc.SketchManager.CreateArc(
+        cx_m, cy_m, 0.0,
+        cx_m + r_m * __import__('math').cos(a1_rad), cy_m + r_m * __import__('math').sin(a1_rad), 0.0,
+        cx_m + r_m * __import__('math').cos(a2_rad), cy_m + r_m * __import__('math').sin(a2_rad), 0.0
+    )
+    doc.SketchManager.AddToDB = False
+    return arc
+
+def select_axis_line_and_profile(doc, sketch_name, axis_line_index=1):
+    """Select the revolve axis line (mark 4) then the profile sketch (append)."""
+    ok1 = doc.Extension.SelectByID2(
+        f'Line{axis_line_index}@{sketch_name}', 'EXTSKETCHSEGMENT',
+        0.0, 0.0, 0.0, False, 4, NULL_DISP, 0)
+    ok2 = doc.Extension.SelectByID2(
+        sketch_name, 'SKETCH', 0.0, 0.0, 0.0, True, 0, NULL_DISP, 0)
+    return ok1 and ok2
+
+def revolve_active_selection(doc, angle_deg=360.0):
+    """FeatureRevolve2 over the current selection (axis line mark 4 + profile)."""
+    import math
+    return doc.FeatureManager.FeatureRevolve2(
+        True, True, False, False,            # SingleDir, IsSolid, IsThin, IsCut
+        False,                               # ReverseDir
+        False,                               # BothDirectionUpToSameEntity
+        0, 0,                                # Dir1Type, Dir2Type (blind)
+        angle_deg * math.pi / 180.0, 0.0,    # Dir1Angle, Dir2Angle (rad)
+        False, False, 0.0, 0.0,              # OffsetReverse1/2, OffsetDistance1/2
+        0, 0.0, 0.0,                         # ThinType, ThinThickness1/2
+        True,                                # Merge
+        False, False                         # UseFeatScope, UseAutoSelect
+    )
+
+def fillet_last_feature_edge(doc, radius_m, pick_point_m):
+    """Fillet an edge of the last feature, picked by a 3D point ON the edge
+    (e.g. the top rim: (rim_radius, 0, cup_height)). Returns the feature."""
+    doc.ClearSelection2(True)
+    ok = doc.Extension.SelectByID2(
+        '', 'EDGE', pick_point_m[0], pick_point_m[1], pick_point_m[2],
+        False, 0, NULL_DISP, 0)
+    if not ok:
+        raise RuntimeError('Edge not found at pick point')
+    import math
+    return doc.FeatureManager.FeatureFillet3(
+        radius_m,                            # radius
+        0,                                   # fillet type: simple
+        False, False,                        # uniform, symmetric
+        False, False,                        # propagate to tangent faces...
+        0, 0,                                # extra fillet params
+        False, 0, 0, 0, 0,                   # setback etc.
+        False, False, False,                 # variable radius etc.
+        None, None, None, None, None, None, None
+    )
+
+def finish(doc, path):
+    """Save the design and CLOSE its window — no window pile-up."""
+    save_as(doc, path)
+    try:
+        title = safe_call(doc.GetTitle)
+        sw.CloseDoc(title)
     except Exception:
         pass
     return os.path.exists(path)

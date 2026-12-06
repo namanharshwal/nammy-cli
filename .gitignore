@@ -93,3 +93,15 @@ sw-test-box.py
 sw-savetest.py
 sw-diag.py
 nammy_sw_verify/
+
+sw-pro-cup.tmp.py
+sw-revolve-simple.tmp.py
+sw-close.tmp.py
+sw-spline-probe.tmp.py
+insert-*.tmp.js
+verify-*.tmp.js
+probe-*.tmp.*
+splice-*.tmp.js
+fix-*.tmp.js
+*probe*.tmp.*
+sw-*.tmp.py
