@@ -170,6 +170,10 @@ Write-Output "STEP: $ok1 -> $out1"
 Write-Output "STL:  $ok2 -> $out2"
 `;
   } else if (action === 'macro') {
+    if (!f) return { error: 'solidworks macro requires "file" (.swp/.swb compiled macro path)' };
+    if (/\.(bas|txt)$/i.test(f)) {
+      return { error: 'Raw .bas text files cannot run via RunMacro2 (needs compiled .swp/.swb). TO CREATE GEOMETRY: write a Python COM script instead — import nammy_sw_utils (auto-provisioned boilerplate: connect_sw_reliable, new_mmgs_part, save_as) and call this tool with action=script, file=<your .py>. The boilerplate also resolves the default part template automatically.' };
+    }
     if (!f) return { error: 'solidworks macro requires "file" (.swp/.swb macro path)' };
     script += `
 $sw.RunMacro2("${f}", 0)
