@@ -74,7 +74,7 @@ function truncateToolResult(result) {
 }
 
 export class AgentLoop {
-  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb, onToken, onReasoning, onToolCall }) {
+  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb, onToken, onReasoning, onToolCall, onNotice }) {
     this.provider = provider;
     this.modelInfo = modelInfo;
     this.session = session;
@@ -84,6 +84,7 @@ export class AgentLoop {
     this.onToken = onToken || null;
     this.onReasoning = onReasoning || null;
     this.onToolCall = onToolCall || null;
+    this.onNotice = onNotice || null;
     this.mcpManager = mcpManager;
     this.memory = memory;
     this.confirmCallback = confirmCallback;
@@ -210,9 +211,31 @@ export class AgentLoop {
       if (this.stream && this.onToken) result.streamed = true;
       accumulateUsage(result.usage);
 
+      // Reasoning-token ceiling: thinking models can exhaust the output
+      // budget mid-thought (finish_reason 'length', empty text, no tool
+      // calls). Escalate the budget and keep working instead of dying.
+      const LEN = (r) => r.finishReason === 'length' || r.finishReason === 'max_tokens';
+      if (LEN(result) && (!result.toolCalls || result.toolCalls.length === 0)) {
+        const cap = 32768;
+        const cur = this.session?.maxTokens ?? 8192;
+        if (cur < cap) {
+          const next = Math.min(cap, cur * 2);
+          this.session.maxTokens = next;
+          this.onNotice?.(`reasoning hit the token ceiling — raised budget to ${next} and retrying`);
+          continue; // next iteration with the bigger budget
+        }
+        this.onNotice?.('reasoning hit the maximum token budget (32768)');
+        // fall through: report clearly below instead of returning empty
+      }
+
     // If plain text response, we're done
     if (!result.toolCalls || result.toolCalls.length === 0) {
-      const text = result.text || '(no response)';
+      let text = result.text || '';
+      if (!text.trim()) {
+        text = LEN(result)
+          ? '[Reasoning consumed the entire output budget without reaching an answer. Raise the reasoning level or ask for a step-by-step response.]'
+          : '(no response)';
+      }
       messages.push({ role: 'assistant', content: text });
       this.session.history = messages;
 
