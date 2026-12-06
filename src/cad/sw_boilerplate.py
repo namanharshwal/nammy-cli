@@ -147,8 +147,13 @@ def safe_call(attr):
     return attr() if callable(attr) else attr
 
 # ---- pitfall 4: explicit COM VARIANTs -------------------------------------
+NULL_DISP = None  # set after imports; explicit VT_DISPATCH None for COM
+
 def make_variant(vt, value):
     return win32com.client.VARIANT(pythoncom.vt, value)
+
+import pythoncom as _pythoncom
+NULL_DISP = win32com.client.VARIANT(_pythoncom.VT_DISPATCH, None)
 
 def byref_int(value=0):
     import pythoncom
@@ -208,8 +213,111 @@ def bracket_addtodb(sketch_mgr, on=True):
     """Direct-database sketching: coordinates land exactly (no inferencing)."""
     sketch_mgr.AddToDB = on
 
+def select_plane(doc, name):
+    """Select a reference plane by name ('Top Plane', 'Front Plane', 'Right Plane')."""
+    ok = doc.Extension.SelectByID2(name, 'PLANE', 0.0, 0.0, 0.0, False, 0, NULL_DISP, 0)
+    if not ok:
+        # localized installs use different names — try standard fallbacks
+        for alt in ("Top Plane", "Top", "Front Plane", "Front", "Right Plane", "Right"):
+            if doc.Extension.SelectByID2(alt, 'PLANE', 0.0, 0.0, 0.0, False, 0, NULL_DISP, 0):
+                return True
+        raise RuntimeError(f'Could not select plane: {name}')
+    return True
+
+def start_sketch(doc):
+    doc.SketchManager.InsertSketch(True)
+
+def end_sketch(doc):
+    doc.SketchManager.InsertSketch(False)
+    # Clear AddToDB segment carry-over, then select ONLY the closed sketch
+    # feature — FeatureExtrusion2/Cut/Revolve need a clean single selection.
+    doc.ClearSelection2(True)
+    feat = None
+    # Deterministic: a fresh part names its first sketch 'Sketch1' (then
+    # 'Sketch2', …). Select by name — no dynamic-dispatch API calls needed.
+    # Select the NEWEST sketch: iterate high-to-low (Sketch30..Sketch1)
+    for i in range(30, 0, -1):
+        name = 'Sketch' + str(i)
+        if doc.Extension.SelectByID2(name, 'SKETCH', 0.0, 0.0, 0.0, False, 0, NULL_DISP, 0):
+            feat = name
+            break
+    return feat
+
+def sketch_circle(doc, cx_m, cy_m, radius_m):
+    """Circle in the active sketch; coordinates in METERS (sketch space)."""
+    doc.SketchManager.AddToDB = True
+    seg = doc.SketchManager.CreateCircle(cx_m, cy_m, 0.0, cx_m + radius_m, cy_m, 0.0)
+    doc.SketchManager.AddToDB = False
+    return seg
+
+def sketch_rectangle(doc, x0_m, y0_m, x1_m, y1_m):
+    doc.SketchManager.AddToDB = True
+    doc.SketchManager.CreateCornerRectangle(x0_m, y0_m, 0.0, x1_m, y1_m, 0.0)
+    doc.SketchManager.AddToDB = False
+
+def extrude(doc, depth_m, reverse=False):
+    """Boss-extrude the active sketch. depth in METERS.
+    Signature verified against the SolidWorks 2024 type library (23 args)."""
+    return doc.FeatureManager.FeatureExtrusion2(
+        True, False, bool(reverse),          # Sd, Flip, Dir
+        0, 0,                                # T1, T2 (0 = blind)
+        depth_m, 0.0,                        # D1, D2
+        False, False, 0, 0, 0.0, 0.0,        # Dchk1, Dchk2, Ddir1, Ddir2, Dang1, Dang2
+        False, False, 0.0, 0.0,              # OffsetReverse1/2, TranslateSurface1/2
+        True,                                # Merge
+        False, False,                        # UseFeatScope, UseAutoSelect
+        0, 0.0, False                        # T0, StartOffset, FlipStartOffset
+    )
+
+def cut_extrude(doc, depth_m, reverse=False):
+    """Cut-extrude the active sketch. depth in METERS.
+    Signature verified against the SolidWorks 2024 type library (27 args)."""
+    return doc.FeatureManager.FeatureCut4(
+        True, False, bool(reverse),          # Sd, FlipSideToCut, Dir
+        0, 0,                                # T1, T2 (0 = blind)
+        depth_m, 0.0,                        # D1, D2
+        False, False, 0, 0, 0.0, 0.0,        # Dchk1, Dchk2, Ddir1, Ddir2, Dang1, Dang2
+        False, False, 0.0, 0.0,              # OffsetReverse1/2, TranslateSurface1/2
+        False,                               # NormalCut
+        False, False, False, False, False,   # UseFeatScope, UseAutoSelect, AsmScope, AutoSelect, Propagate
+        0, 0.0, False, False                 # T0, StartOffset, FlipStartOffset, OptimizeGeometry
+    )
+
+def revolve_profile(doc, angle_deg=360.0, reverse=False):
+    """Revolve the active closed profile sketch around an axis line in the
+    sketch. Signature verified against the type library (20 args)."""
+    return doc.FeatureManager.FeatureRevolve2(
+        True, True, False, False,            # SingleDir, IsSolid, IsThin, IsCut
+        bool(reverse),                       # ReverseDir
+        False,                               # BothDirectionUpToSameEntity
+        0, 0,                                # Dir1Type, Dir2Type (0 = blind)
+        angle_deg * 0.017453292519943295, 0.0,  # Dir1Angle (rad), Dir2Angle
+        False, False, 0.0, 0.0,              # OffsetReverse1/2, OffsetDistance1/2
+        0, 0.0, 0.0,                         # ThinType, ThinThickness1/2
+        True,                                # Merge
+        False, False                         # UseFeatScope, UseAutoSelect
+    )
+
+def sketch_polyline(doc, points_m, close=True):
+    """Connected lines through points [(x,y), ...] in the active sketch (meters).
+    Closes the loop back to the first point by default."""
+    doc.SketchManager.AddToDB = True
+    segs = []
+    pts = list(points_m)
+    if close and pts[0] != pts[-1]:
+        pts = pts + [pts[0]]
+    for i in range(len(pts) - 1):
+        (x1, y1), (x2, y2) = pts[i], pts[i + 1]
+        segs.append(doc.SketchManager.CreateLine(x1, y1, 0.0, x2, y2, 0.0))
+    doc.SketchManager.AddToDB = False
+    return segs
+
 def save_as(doc, path):
-    errs = byref_int(0)
-    warns = byref_int(0)
-    ok = doc.Extension.SaveAs3(path, 0, 1, None, None, None, errs, warns)
-    return bool(ok)
+    # 3-arg IModelDoc2::SaveAs3 — proven in the production robot pipeline.
+    # NOTE: SolidWorks may return False while actually saving — verify by
+    # checking the file on disk instead of trusting the return value.
+    try:
+        doc.SaveAs3(path, 0, 1)
+    except Exception:
+        pass
+    return os.path.exists(path)

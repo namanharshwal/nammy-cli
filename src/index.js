@@ -1722,10 +1722,21 @@ async function handleAppsCommand(args, workdir) {
 }
 
 async function handleCadCommand(args, workdir) {
-  const [action, app, ...rest] = args;
+  const APPS = ['solidworks', 'sw', 'ansys', 'nx', 'nxcad'];
+  let action, app, file;
+  // accept both orders: "cad status" · "cad solidworks script f.py" · "cad script solidworks f.py"
+  if (APPS.includes((args[0] || '').toLowerCase())) {
+    app = args[0].toLowerCase();
+    action = args[1] || 'status';
+    file = args.slice(2).join(' ');
+  } else {
+    action = args[0] || 'status';
+    app = args[1] || '';
+    file = args.slice(2).join(' ');
+  }
   const { TOOL_IMPL } = await import('./tools/registry.js');
   const result = await TOOL_IMPL.cad(
-    { action: action || 'status', app: app || '', file: rest.join(' '), command: args.slice(1).join(' ') },
+    { action, app, file, command: args.slice(1).join(' ') },
     workdir
   );
   console.log(result.content || result.error || '(no output)');

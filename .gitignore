@@ -87,3 +87,9 @@ profiles/
 __pycache__/
 *.pyc
 nammy_sw_*.py
+
+*.SLDPRT
+sw-test-box.py
+sw-savetest.py
+sw-diag.py
+nammy_sw_verify/
