@@ -137,11 +137,27 @@ export async function startChat({
     };
     const width = () => process.stdout.columns || 80;
 
-    // live '○ Thinking…' line, overwritten in place via \r (VT-independent)
+    // live animated '⟨frame⟩ Thinking… (Ns)' line, overwritten in place
+    // via \r (VT-independent) — blinks/advances 8x per second with elapsed time
+    let thinkTimer = null;
+    let thinkFrame = 0;
+    const THINK_FRAMES = ['◆', '◇', '◈', '◇'];
     const showThinkingLive = () => {
       const w = width();
-      const line = t('  ○ Thinking…', 'dim');
+      const col = tc('spinner') || tc('info');
+      const secs = thought ? Math.round((Date.now() - thought.start) / 1000) : 0;
+      const line = '  ' + col + THINK_FRAMES[thinkFrame] + ' Thinking…' + (secs > 0 ? ' ' + secs + 's' : '') + '\x1b[0m';
       process.stdout.write('\r' + (line + ' '.repeat(Math.max(0, w - line.length))).slice(0, w));
+    };
+    const startThinkingTimer = () => {
+      stopThinkingTimer();
+      thinkTimer = setInterval(() => {
+        thinkFrame = (thinkFrame + 1) % THINK_FRAMES.length;
+        showThinkingLive();
+      }, 140);
+    };
+    const stopThinkingTimer = () => {
+      if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null; }
     };
     const clearLive = () => {
       const w = width();
@@ -150,11 +166,12 @@ export async function startChat({
     // flush one completed thought:  ○ Thought for 12s (preview…)
     const flushThought = () => {
       if (!thought) return;
+      stopThinkingTimer();
       const dur = fmtDur(Date.now() - thought.start);
       const prev = thought.preview.length > 84
         ? thought.preview.slice(0, 81) + '…' : thought.preview;
       clearLive();
-      console.log(t(`  ○ Thought for ${dur}${prev ? ' (' + prev + ')' : ''}`, 'dim'));
+      console.log(t(`  ○ Thought for ${dur}`, 'accent') + t(prev ? ' (' + prev + ')' : '', 'dim'));
       thought = null;
     };
 
@@ -190,8 +207,9 @@ export async function startChat({
       const d = describeAction(name, input);
       const status = res?.error ? t(' ✗', 'error') : '';
       if (actShown < ACT_MAX) {
+        const verbCol = d.verb.startsWith('Ran') ? 'header' : d.verb.startsWith('Edited') ? 'success' : d.verb.startsWith('Read') || d.verb.startsWith('Searched') ? 'info' : 'accent';
         const detail = d.detail ? t(' (' + d.detail + ')', 'dim') : '';
-        console.log(t('  ● ' + d.verb, 'dim') + detail + status);
+        console.log(t('  ● ', 'accent') + t(d.verb, verbCol) + detail + status);
         actShown++;
       } else {
         actHidden++;
@@ -207,11 +225,11 @@ export async function startChat({
         if (!todos || todos.length === 0) return;
         const done = todos.filter((x) => x.status === 'completed').length;
         const spin = ['⣾', '⣽', '⣻', '⢿', '⡿', '⣟', '⣯', '⣷'][Math.floor(Date.now() / 120) % 8];
-        console.log(t(`  ${spin}  ${done}/${todos.length} steps`, 'info'));
+        console.log(t('  ' + spin, 'accent') + t(`  ${done}/${todos.length} steps`, 'header'));
         for (const td of todos) {
           const mark = td.status === 'completed' ? '✓' : td.status === 'in_progress' ? '●' : '○';
-          const col = td.status === 'completed' ? 'success' : td.status === 'in_progress' ? 'info' : 'dim';
-          console.log(t(`     ${mark} ${td.content}`, col));
+          const markCol = td.status === 'completed' ? 'success' : td.status === 'in_progress' ? 'accent' : 'dim';
+          console.log(t('     ' + mark + ' ', markCol) + t(td.content, td.status === 'in_progress' ? 'header' : 'dim'));
         }
       } catch { /* todo render must never break the run */ }
     };
@@ -229,7 +247,7 @@ export async function startChat({
         },
         onReasoning: (delta) => {
           if (!useStreaming) return;   // non-streaming: full block after result
-          if (!thought) { thought = { start: Date.now(), preview: '' }; showThinkingLive(); }
+          if (!thought) { thought = { start: Date.now(), preview: '' }; showThinkingLive(); startThinkingTimer(); }
           if (thought.preview.length < 90) thought.preview += String(delta).replace(/\s+/g, ' ');
         },
         onToken: (delta) => {
@@ -241,6 +259,7 @@ export async function startChat({
       }).run(input);
 
       if (spinner) spinner.stop();
+      stopThinkingTimer();
       if (thought) flushThought();
       if (actHidden > 0) console.log(t(`  … ${actHidden} more actions in this run`, 'dim'));
       actShown = 0; actHidden = 0;
