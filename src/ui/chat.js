@@ -77,7 +77,7 @@ export async function startChat({
 
   // ---- Header ----
   console.log(NAMMY_DIAMOND);
-  console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}${session.planMode ? '  🔒 PLAN (read-only)' : session.autoMode ? '  ⚡ AUTO (full access)' : ''}`, 'header'));
+  console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}${session.planMode ? '  🔒 PLAN (read-only)' : session.autoMode ? '  ⚡ AUTO (full access)' : ''}${session.fastMode ? '  ⚡ FAST' : ''}`, 'header'));
   console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}${stream ? '  (streaming)' : ''}`, 'dim'));
   if (projectInstructions) console.log(t(`  📄 Project instructions loaded (NAMMY.md)`, 'dim'));
   console.log(t('  ' + separator(), 'border'));
@@ -611,6 +611,22 @@ async function handleCommand(input, ctx) {
         console.log(t('  Run /plan (or /plan off) to exit and execute.', 'dim'));
       } else {
         console.log(t('  ✅ Plan mode OFF — full execution enabled.', 'success'));
+      }
+      return;
+    }
+
+    case '/fast': {
+      session.fastMode = args[0] === 'on' ? true : args[0] === 'off' ? false : !session.fastMode;
+      if (session.fastMode) {
+        session.temperature = 0.15;
+        session.maxIterations = 25;
+        if ((session.maxTokens ?? 8192) > 2048) session.maxTokens = 2048;
+        console.log(t('  ⚡ FAST mode: compact prompts, temperature 0.15, 25 iterations cap, 2048-token budget.', 'success'));
+      } else {
+        session.temperature = 0.3;
+        session.maxIterations = 50;
+        if ((session.maxTokens ?? 8192) < 8192) session.maxTokens = 8192;
+        console.log(t('  ✅ Deep mode restored.', 'success'));
       }
       return;
     }

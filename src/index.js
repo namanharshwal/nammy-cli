@@ -101,7 +101,7 @@ function installGlobalGuards() {
   });
 }
 
-export async function boot({ cmd, args, modelOverride, providerOverride, stream, plan, auto }) {
+export async function boot({ cmd, args, modelOverride, providerOverride, stream, plan, auto, fast }) {
   installGlobalGuards();
   const config = loadConfig();
   const memory = new MemoryStore();
@@ -216,13 +216,13 @@ export async function boot({ cmd, args, modelOverride, providerOverride, stream,
       resumeId = args[resumeIdx + 1];
       args.splice(resumeIdx, 2);
     }
-    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan, auto);
+    return handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan, auto, fast);
   }
 
   // --- single-shot prompt ---
   if (args.length > 0 || (cmd && !['model','provider','config','session','memory','plugin','mcp','git','pkg','docker','db','ssh','github','lint','test','build','deploy','monitor','server','web','update','shell-integration','completion','dotenv','secret','scaffold','webhook','task','backup','cache','health','metrics','auth','alias','curl','logs','ci','doctor','init','links','policy','quota','tag','wait','watch','mongodb','cassandra','memcached','nats','etcd','consul','lambda','azureFunctions','gcf','cloudflareWorkers','acme','ecr','gcr','acr','airflow','bigquery','fastly','b2','r2','chaosMesh','huggingface','costMgmt','history','theme'].includes(cmd))) {
     const prompt = [cmd, ...args].filter(Boolean).join(' ');
-    return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan, auto);
+    return handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan, auto, fast);
   }
 
   console.log('nammy: unknown command. Run `nammy --help` for usage.');
@@ -818,7 +818,7 @@ function handleScaffoldCommand(args) {
 // ============================================================================
 // CHAT
 // ============================================================================
-async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan, auto) {
+async function handleChat(config, modelOverride, providerOverride, stream, mcpManager, memory, pluginManager, confirmCallback, resumeId, plan, auto, fast) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);
@@ -829,6 +829,7 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
   session.maxTokens = config.maxTokens;
   if (plan) session.planMode = true;
   if (auto) session.autoMode = true;
+  if (fast) session.fastMode = true;
 
   // Resume a previous conversation if requested
   let chatDb = new ChatDatabase();
@@ -859,7 +860,7 @@ async function handleChat(config, modelOverride, providerOverride, stream, mcpMa
 // ============================================================================
 // SINGLE-SHOT
 // ============================================================================
-async function handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan, auto) {
+async function handleSingleShot(config, prompt, modelOverride, providerOverride, stream, mcpManager, memory, confirmCallback, plan, auto, fast) {
   const modelInfo = resolveModel(config, modelOverride, providerOverride);
   const ProviderCls = PROVIDER_CLASSES[modelInfo.provider] || OpenAICompatibleProvider;
   const provider = new ProviderCls(modelInfo);

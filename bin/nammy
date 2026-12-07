@@ -60,6 +60,7 @@ async function main() {
   let stream = false;
   let plan = false;
   let auto = false;
+  let fast = false;
   const rest = [];
   for (let i = 1; i < argv.length; i++) {
     if (argv[i] === '--model' && i + 1 < argv.length) {
@@ -74,13 +75,15 @@ async function main() {
       plan = true;
     } else if (argv[i] === '--auto') {
       auto = true;
+    } else if (argv[i] === '--fast') {
+      fast = true;
     } else {
       rest.push(argv[i]);
     }
   }
 
   const { boot } = await import('../src/index.js');
-  await boot({ cmd, args: rest, modelOverride, providerOverride, stream, plan, auto });
+  await boot({ cmd, args: rest, modelOverride, providerOverride, stream, plan, auto, fast });
 }
 
 main().catch((err) => {

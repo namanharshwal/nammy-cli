@@ -7,7 +7,7 @@
  * and memory injection.
  */
 
-import { getToolDefinitions, callTool } from '../tools/registry.js';
+import { getToolDefinitions, getCompactToolDefinitions, callTool } from '../tools/registry.js';
 import { getTodos, clearTodos } from '../tools/todowrite.js';
 import { MCPManager } from '../mcp/client.js';
 import { MemoryStore } from '../memory/store.js';
@@ -129,7 +129,7 @@ export class AgentLoop {
     const effectivePrompt = prompt + reminders + queued;
 
     this.session.nudgeCount = 0;
-    const tools = [...getToolDefinitions()];
+    const tools = [...getCompactToolDefinitions()];
     // Add MCP tools if connected
     if (this.mcpManager) {
       for (const mcpInfo of this.mcpManager.list()) {
