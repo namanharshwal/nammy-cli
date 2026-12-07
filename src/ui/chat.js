@@ -12,6 +12,7 @@ import { saveSession, loadSession, listSessions, clearSessions } from '../sessio
 import { loadProjectInstructions, useModel, saveConfig } from '../config.js';
 import { ChatDatabase } from '../database/index.js';
 import { NAMMY_DIAMOND } from './logo.js';
+import { getTodos } from '../tools/todowrite.js';
 import { arrowSelect, reasoningPicker, REASONING_LEVELS } from './picker.js';
 import { loadPromptHistory, recordPrompt, clearPromptHistory } from '../prompt-history/store.js';
 import { OpenAICompatibleProvider } from '../providers/openai.js';
@@ -112,10 +113,8 @@ export async function startChat({
       return;
     }
 
-    // ---- Regular task ----
+    // ---- Regular task — structured activity feed (antigravity-style) ----
     if (busy) {
-      // Agent is mid-run: queue the message — the agent reads it after the
-      // current tool call finishes (Claude Code's queued-message behavior).
       session.queuedFeedback = session.queuedFeedback || [];
       session.queuedFeedback.push(input);
       console.log(t('  📥 queued — the agent will read this after the current step', 'dim'));
@@ -123,19 +122,98 @@ export async function startChat({
     }
     busy = true;
     const useStreaming = !!stream;
-    let streamedReasoning = false;
     let streamedText = false;
-    const spinner = useStreaming ? null : new Spinner(t('  thinking…', 'spinner'));
-    if (spinner) spinner.start();
 
-    const showToolLine = (name, input, res) => {
+    // ---- activity feed state ----
+    let thought = null;            // {start, preview} while reasoning streams
+    let actShown = 0;              // activity lines printed this run
+    const ACT_MAX = 10;            // collapse the rest into '… N more actions'
+    let actHidden = 0;
+    const actsByKind = {};         // trailing summary counts
+
+    const fmtDur = (ms) => {
+      const s = Math.max(1, Math.round(ms / 1000));
+      return s >= 60 ? (Math.floor(s / 60) + 'm ' + (s % 60) + 's') : (s + 's');
+    };
+    const width = () => process.stdout.columns || 80;
+
+    // live '○ Thinking…' line, overwritten in place via \r (VT-independent)
+    const showThinkingLive = () => {
+      const w = width();
+      const line = t('  ○ Thinking…', 'dim');
+      process.stdout.write('\r' + (line + ' '.repeat(Math.max(0, w - line.length))).slice(0, w));
+    };
+    const clearLive = () => {
+      const w = width();
+      process.stdout.write('\r' + ' '.repeat(w) + '\r');
+    };
+    // flush one completed thought:  ○ Thought for 12s (preview…)
+    const flushThought = () => {
+      if (!thought) return;
+      const dur = fmtDur(Date.now() - thought.start);
+      const prev = thought.preview.length > 84
+        ? thought.preview.slice(0, 81) + '…' : thought.preview;
+      clearLive();
+      console.log(t(`  ○ Thought for ${dur}${prev ? ' (' + prev + ')' : ''}`, 'dim'));
+      thought = null;
+    };
+
+    // categorize a tool call into an antigravity-style action line
+    const describeAction = (name, input) => {
+      const inp = input && typeof input === 'object' ? input : {};
+      const p = (v) => (v == null ? '' : String(v));
+      switch (name) {
+        case 'bash': {
+          const c = p(inp.command).replace(/\s+/g, ' ').slice(0, 52);
+          return { verb: 'Ran 1 command', detail: c };
+        }
+        case 'read': case 'ls': case 'stat':
+          return { verb: 'Read 1 file', detail: p(inp.path).split(/[\\/]/).pop() };
+        case 'glob': case 'grep':
+          return { verb: 'Searched', detail: p(inp.pattern).slice(0, 40) };
+        case 'write': case 'edit':
+          return { verb: 'Edited 1 file', detail: p(inp.path).split(/[\\/]/).pop() };
+        case 'todowrite':
+          return { verb: 'Updated tasks', detail: '' };
+        case 'skill':
+          return { verb: 'Loaded skill', detail: p(inp.name) };
+        default:
+          if (/agent/i.test(name)) return { verb: 'Agent task', detail: p(inp.task || inp.name).slice(0, 40) };
+          return { verb: 'Used ' + name, detail: '' };
+      }
+    };
+
+    const showAction = (name, input, res) => {
+      if (thought) flushThought();
       if (spinner) spinner.stop();
-      let brief = '';
-      const firstVal = input && typeof input === 'object' ? (input.command || input.path || input.pattern || input.url || '') : '';
-      if (firstVal) brief = String(firstVal).slice(0, 60);
-      const tail = res?.error ? t(` → ${String(res.error).slice(0, 70)}`, 'error') : '';
-      console.log(t(`  🔧 ${name}${brief ? ` — ${brief}` : ''}${tail}`, 'dim'));
-      if (spinner) spinner.start();
+      if (name === 'todowrite') { renderTodos(); return; }
+      const d = describeAction(name, input);
+      const status = res?.error ? t(' ✗', 'error') : '';
+      if (actShown < ACT_MAX) {
+        const detail = d.detail ? t(' (' + d.detail + ')', 'dim') : '';
+        console.log(t('  ● ' + d.verb, 'dim') + detail + status);
+        actShown++;
+      } else {
+        actHidden++;
+        const w = width();
+        const line = t(`  … ${actHidden} more action${actHidden === 1 ? '' : 's'} — collapsed`, 'dim');
+        process.stdout.write('\r' + (line + ' '.repeat(Math.max(0, w - line.length))).slice(0, w));
+      }
+    };
+
+    const renderTodos = () => {
+      try {
+        const todos = getTodos();
+        if (!todos || todos.length === 0) return;
+        const done = todos.filter((x) => x.status === 'completed').length;
+        const spin = ['⣾', '⣽', '⣻', '⢿', '⡿', '⣟', '⣯', '⣷'][Math.floor(Date.now() / 120) % 8];
+        console.log(t(`  ${spin}  ${done}/${todos.length} steps`, 'info'));
+        for (const td of todos) {
+          const mark = td.status === 'completed' ? '✓' : td.status === 'in_progress' ? '●' : '○';
+          const col = td.status === 'completed' ? 'success' : td.status === 'in_progress' ? 'info' : 'dim';
+          console.log(t(`     ${mark} ${td.content}`, col));
+        }
+      } catch { /* todo render must never break the run */ }
     };
 
     try {
@@ -143,26 +221,32 @@ export async function startChat({
         provider: providerHolder.current, modelInfo, session,
         maxIterations: session.maxIterations,
         stream, mcpManager, memory, confirmCallback, chatDb,
-        onNotice: (note) => console.log(t(`  ⚙ ${note}`, 'dim')),
-        onReasoning: (delta) => {
+        onNotice: (note) => {
+          if (thought) flushThought();
           if (spinner) spinner.stop();
-          if (!streamedReasoning) { process.stdout.write(t('\n  💭 ', 'dim')); streamedReasoning = true; }
-          process.stdout.write(t(String(delta).replace(/\n+/g, ' '), 'dim'));
+          console.log(t(`  ⚙ ${note}`, 'dim'));
+          if (spinner) spinner.start();
+        },
+        onReasoning: (delta) => {
+          if (!useStreaming) return;   // non-streaming: full block after result
+          if (!thought) { thought = { start: Date.now(), preview: '' }; showThinkingLive(); }
+          if (thought.preview.length < 90) thought.preview += String(delta).replace(/\s+/g, ' ');
         },
         onToken: (delta) => {
-          if (spinner) spinner.stop();
-          if (streamedReasoning) { process.stdout.write('\n'); streamedReasoning = false; }
-          if (!streamedText) { process.stdout.write('\n'); streamedText = true; }
+          if (thought) { flushThought(); }
+          if (!streamedText) { clearLive(); streamedText = true; }
           process.stdout.write(delta);
         },
-        onToolCall: showToolLine,
+        onToolCall: showAction,
       }).run(input);
 
       if (spinner) spinner.stop();
+      if (thought) flushThought();
+      if (actHidden > 0) console.log(t(`  … ${actHidden} more actions in this run`, 'dim'));
+      actShown = 0; actHidden = 0;
 
       // When tokens streamed live they are already on screen — skip re-render.
       if (!streamedText) {
-        // Render reasoning trace (deep-thinking models), dimmed and capped
         if (result.reasoningContent) {
           console.log('');
           console.log(t(`  💭 reasoning`, 'dim'));
@@ -171,11 +255,8 @@ export async function startChat({
           const shown = rLines.slice(0, 24);
           for (const l of shown) console.log(t(`  ${(l.length > 110 ? l.slice(0, 107) + '…' : l)}`, 'dim'));
           if (rLines.length > 24) console.log(t(`  …(${rLines.length - 24} more lines)`, 'dim'));
-          else if (shown.length && shown[shown.length - 1].length > 110) console.log(t('  …', 'dim'));
           console.log(t('  ' + separator(), 'border'));
         }
-
-        // Render response
         const rendered = renderMarkdown(result.text || '(no response)');
         console.log('');
         console.log(t(`  🤖 nammy`, 'assistantName'));
@@ -187,7 +268,6 @@ export async function startChat({
         process.stdout.write('\n\n');
       }
 
-      // Show metadata
       const meta = [];
       if (result.iterations > 1) meta.push(`${result.iterations} iterations`);
       if (result.usageTotals) meta.push(`${result.usageTotals.total} tokens`);
