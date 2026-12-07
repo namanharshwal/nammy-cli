@@ -68,11 +68,24 @@ function accToolCalls(acc, deltaToolCalls) {
  * Consume an SSE body: yields complete `data:` payload strings.
  * Handles CRLF, multi-line events, [DONE], and provider keep-alives.
  */
-async function* sseData(body) {
+async function* sseData(body, idleMs = 90_000) {
   const decoder = new TextDecoder();
   let buf = '';
-  for await (const chunk of body) {
-    buf += decoder.decode(chunk, { stream: true });
+  const it = body[Symbol.asyncIterator]();
+  let stalled = false;
+  while (true) {
+    let chunk;
+    try {
+      chunk = await Promise.race([
+        it.next(),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('stream-idle-timeout')), idleMs)),
+      ]);
+    } catch (err) {
+      if (err.message === 'stream-idle-timeout') { stalled = true; break; }
+      throw err;
+    }
+    if (chunk.done) break;
+    buf += decoder.decode(chunk.value, { stream: true });
     let nl;
     while ((nl = buf.indexOf('\n')) !== -1) {
       const line = buf.slice(0, nl).replace(/\r$/, '');
@@ -82,6 +95,11 @@ async function* sseData(body) {
       if (!payload || payload === '[DONE]') continue;
       yield payload;
     }
+  }
+  // Stream stalled mid-generation: emit a truncation marker so the loop's
+  // continuation logic retries instead of hanging forever.
+  if (stalled) {
+    yield JSON.stringify({ nammy_stream_stalled: true, finish_reason: 'length' });
   }
 }
 
@@ -145,6 +163,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
       try { evt = JSON.parse(payload); } catch { continue; } // skip keep-alives
       if (evt.usage) usage = evt.usage;
       if (evt.model) model = evt.model;
+      if (evt.nammy_stream_stalled) finishReason = 'length'; // idle-stalled stream → continuation
       const choice = evt.choices?.[0];
       if (!choice) continue;
       if (choice.finish_reason) finishReason = choice.finish_reason;
