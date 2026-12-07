@@ -123,6 +123,16 @@ export async function startChat({
     busy = true;
     const useStreaming = !!stream;
     let streamedText = false;
+    let streamNeedsNewline = false;
+    const spinner = process.stdout.isTTY
+      ? new Spinner(t('  ⚡ Waiting for model…', 'spinner'))
+      : null;
+    spinner?.start();
+    const breakStreamLine = () => {
+      if (!streamNeedsNewline) return;
+      process.stdout.write('\n');
+      streamNeedsNewline = false;
+    };
 
     // ---- activity feed state ----
     let thought = null;            // {start, preview} while reasoning streams
@@ -202,8 +212,9 @@ export async function startChat({
 
     const showAction = (name, input, res) => {
       if (thought) flushThought();
-      if (spinner) spinner.stop();
-      if (name === 'todowrite') { renderTodos(); return; }
+      spinner?.stop();
+      breakStreamLine();
+      if (name === 'todowrite') { renderTodos(); spinner?.start(); return; }
       const d = describeAction(name, input);
       const status = res?.error ? t(' ✗', 'error') : '';
       if (actShown < ACT_MAX) {
@@ -217,6 +228,7 @@ export async function startChat({
         const line = t(`  … ${actHidden} more action${actHidden === 1 ? '' : 's'} — collapsed`, 'dim');
         process.stdout.write('\r' + (line + ' '.repeat(Math.max(0, w - line.length))).slice(0, w));
       }
+      spinner?.start();
     };
 
     const renderTodos = () => {
@@ -241,31 +253,38 @@ export async function startChat({
         stream, mcpManager, memory, confirmCallback, chatDb,
         onNotice: (note) => {
           if (thought) flushThought();
-          if (spinner) spinner.stop();
+          spinner?.stop();
+          breakStreamLine();
           console.log(t(`  ⚙ ${note}`, 'dim'));
-          if (spinner) spinner.start();
+          spinner?.start();
         },
         onReasoning: (delta) => {
           if (!useStreaming) return;   // non-streaming: full block after result
+          spinner?.stop();
           if (!thought) { thought = { start: Date.now(), preview: '' }; showThinkingLive(); startThinkingTimer(); }
           if (thought.preview.length < 90) thought.preview += String(delta).replace(/\s+/g, ' ');
         },
         onToken: (delta) => {
+          spinner?.stop();
           if (thought) { flushThought(); }
           if (!streamedText) { clearLive(); streamedText = true; }
           process.stdout.write(delta);
+          streamNeedsNewline = !String(delta).endsWith('\n');
         },
         onToolCall: showAction,
       }).run(input);
 
-      if (spinner) spinner.stop();
+      spinner?.stop();
       stopThinkingTimer();
       if (thought) flushThought();
       if (actHidden > 0) console.log(t(`  … ${actHidden} more actions in this run`, 'dim'));
       actShown = 0; actHidden = 0;
 
-      // When tokens streamed live they are already on screen — skip re-render.
-      if (!streamedText) {
+      // Skip re-render only when THIS final response was streamed. After an
+      // SSE stall the fallback is non-streaming, even if an earlier attempt
+      // printed partial text, so its final answer must still be rendered.
+      breakStreamLine();
+      if (!streamedText || !result.streamed) {
         if (result.reasoningContent) {
           console.log('');
           console.log(t(`  💭 reasoning`, 'dim'));
@@ -300,7 +319,9 @@ export async function startChat({
       // agent loop via the shared chatDb — one source of truth, no dupes.
       saveSessionFn(session);
     } catch (err) {
-      spinner.stop();
+      spinner?.stop();
+      stopThinkingTimer();
+      breakStreamLine();
       chatDb.addErrorMessage(err.message);
       console.log('');
       console.log(t(`  ❌ Error: ${err.message}`, 'error'));

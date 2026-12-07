@@ -68,21 +68,30 @@ function accToolCalls(acc, deltaToolCalls) {
  * Consume an SSE body: yields complete `data:` payload strings.
  * Handles CRLF, multi-line events, [DONE], and provider keep-alives.
  */
-async function* sseData(body, idleMs = 90_000) {
+async function* sseData(body, idleMs) {
+  const configuredIdle = Number(process.env.NAMMY_STREAM_IDLE_MS);
+  const chunkTimeout = idleMs ?? (Number.isFinite(configuredIdle) && configuredIdle > 0 ? configuredIdle : 45_000);
   const decoder = new TextDecoder();
   let buf = '';
   const it = body[Symbol.asyncIterator]();
   let stalled = false;
+  let stallReason = '';
   while (true) {
     let chunk;
+    let timer = null;
     try {
-      chunk = await Promise.race([
-        it.next(),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('stream-idle-timeout')), idleMs)),
-      ]);
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`no stream data for ${Math.round(chunkTimeout / 1000)}s`)), chunkTimeout);
+      });
+      chunk = await Promise.race([it.next(), timeout]);
     } catch (err) {
-      if (err.message === 'stream-idle-timeout') { stalled = true; break; }
-      throw err;
+      // The response headers arrived, so a read failure here is a broken or
+      // idle stream. Return a recoverable result rather than hanging forever.
+      stalled = true;
+      stallReason = err.message || 'stream read failed';
+      break;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     if (chunk.done) break;
     buf += decoder.decode(chunk.value, { stream: true });
@@ -96,10 +105,13 @@ async function* sseData(body, idleMs = 90_000) {
       yield payload;
     }
   }
-  // Stream stalled mid-generation: emit a truncation marker so the loop's
-  // continuation logic retries instead of hanging forever.
   if (stalled) {
-    yield JSON.stringify({ nammy_stream_stalled: true, finish_reason: 'length' });
+    // Cancel the locked reader where supported; do not await a broken stream.
+    try {
+      const closing = it.return?.();
+      closing?.catch?.(() => {});
+    } catch { /* best-effort cleanup */ }
+    yield JSON.stringify({ nammy_stream_stalled: true, reason: stallReason });
   }
 }
 
@@ -156,6 +168,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
     let finishReason = 'stop';
     let model = this.model;
     let usage = null;
+    let streamError = null;
     const toolAcc = [];
 
     for await (const payload of sseData(res.body)) {
@@ -163,7 +176,10 @@ export class OpenAICompatibleProvider extends BaseProvider {
       try { evt = JSON.parse(payload); } catch { continue; } // skip keep-alives
       if (evt.usage) usage = evt.usage;
       if (evt.model) model = evt.model;
-      if (evt.nammy_stream_stalled) finishReason = 'length'; // idle-stalled stream → continuation
+      if (evt.nammy_stream_stalled) {
+        finishReason = 'stalled';
+        streamError = evt.reason || 'stream stalled';
+      }
       const choice = evt.choices?.[0];
       if (!choice) continue;
       if (choice.finish_reason) finishReason = choice.finish_reason;
@@ -196,6 +212,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
       finishReason,
       usage,
       reasoningContent: reasoning || null,
+      streamError,
       model,
     };
   }

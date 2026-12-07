@@ -1,0 +1,253 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { AgentLoop } from '../src/agent/loop.js';
+import { OpenAICompatibleProvider } from '../src/providers/openai.js';
+import { AnthropicProvider } from '../src/providers/anthropic.js';
+import { GeminiProvider } from '../src/providers/gemini.js';
+
+const ROOT = process.cwd();
+const modelInfo = {
+  name: 'test-model',
+  provider: 'openai-compatible',
+  endpoint: 'https://models.test/v1',
+  model: 'test-model',
+  apiKeyEnv: 'NAMMY_TEST_KEY',
+};
+
+function chatDbStub() {
+  return {
+    currentConv: { id: 'test-conversation' },
+    currentConvId: 'test-conversation',
+    addUserMessage() {},
+    addAssistantMessage() {},
+    addToolCall() {},
+    addErrorMessage() {},
+  };
+}
+
+function sessionStub() {
+  const session = AgentLoop.createSession(ROOT, 5, '');
+  session.maxTokens = 1024;
+  return session;
+}
+
+test('narration-only response is continued and tool names reach the system prompt', async () => {
+  const calls = [];
+  const notices = [];
+  const provider = {
+    async chat(messages) {
+      calls.push(structuredClone(messages));
+      if (calls.length === 1) {
+        return { text: 'Let me first look at your workspace.', toolCalls: [], finishReason: 'stop' };
+      }
+      return { text: 'Workspace inspection completed.', toolCalls: [], finishReason: 'stop' };
+    },
+  };
+  const loop = new AgentLoop({
+    provider,
+    modelInfo,
+    session: sessionStub(),
+    chatDb: chatDbStub(),
+    onNotice: (note) => notices.push(note),
+  });
+  const result = await loop.run('Inspect this project');
+
+  assert.equal(result.text, 'Workspace inspection completed.');
+  assert.equal(calls.length, 2);
+  assert.match(calls[0][0].content, /- read: Read a file from the workspace/);
+  assert.doesNotMatch(calls[0][0].content, /undefined: undefined/);
+  assert.ok(calls[1].some((m) => m.role === 'user' && m.content.includes('announced an action')));
+  assert.ok(notices.some((note) => note.includes('narrated without acting')));
+});
+
+test('an idle SSE stream falls back to a non-streaming request and completes', async (t) => {
+  const oldFetch = globalThis.fetch;
+  const oldIdle = process.env.NAMMY_STREAM_IDLE_MS;
+  const oldKey = process.env.NAMMY_TEST_KEY;
+  const requests = [];
+  const notices = [];
+  process.env.NAMMY_STREAM_IDLE_MS = '25';
+  process.env.NAMMY_TEST_KEY = 'test-key';
+
+  globalThis.fetch = async (_url, options) => {
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (body.stream) {
+      const event = `data: ${JSON.stringify({
+        choices: [{ delta: { content: 'Let me first look at your workspace.' } }],
+      })}\n\n`;
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(event));
+          // Deliberately leave the response open to reproduce the live hang.
+        },
+      });
+      return new Response(stream, { status: 200 });
+    }
+    return new Response(JSON.stringify({
+      model: 'test-model',
+      choices: [{
+        message: { content: 'Recovered through the non-streaming fallback.' },
+        finish_reason: 'stop',
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  t.after(() => {
+    globalThis.fetch = oldFetch;
+    if (oldIdle == null) delete process.env.NAMMY_STREAM_IDLE_MS;
+    else process.env.NAMMY_STREAM_IDLE_MS = oldIdle;
+    if (oldKey == null) delete process.env.NAMMY_TEST_KEY;
+    else process.env.NAMMY_TEST_KEY = oldKey;
+  });
+
+  const provider = new OpenAICompatibleProvider(modelInfo);
+  const loop = new AgentLoop({
+    provider,
+    modelInfo,
+    session: sessionStub(),
+    stream: true,
+    chatDb: chatDbStub(),
+    onToken() {},
+    onNotice: (note) => notices.push(note),
+  });
+  const result = await loop.run('Inspect this project');
+
+  assert.equal(result.text, 'Recovered through the non-streaming fallback.');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].stream, true);
+  assert.equal(requests[1].stream, false);
+  assert.ok(requests[1].messages.some((m) => m.role === 'assistant' && m.content.includes('Let me first')));
+  assert.ok(notices.some((note) => note.includes('retrying without streaming')));
+});
+
+test('Anthropic and Gemini unwrap OpenAI-format tool definitions', async (t) => {
+  const oldFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, body: JSON.parse(options.body) });
+    if (url.includes('anthropic')) {
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }],
+    }), { status: 200 });
+  };
+  t.after(() => { globalThis.fetch = oldFetch; });
+
+  const tools = [{
+    type: 'function',
+    function: {
+      name: 'read',
+      description: 'Read a file',
+      parameters: { type: 'object', properties: {} },
+    },
+  }];
+  const messages = [{ role: 'user', content: 'hello' }];
+  const anthropic = new AnthropicProvider({
+    ...modelInfo,
+    provider: 'anthropic',
+    endpoint: 'https://api.anthropic.test/v1',
+  });
+  const gemini = new GeminiProvider({
+    ...modelInfo,
+    provider: 'gemini',
+    endpoint: 'https://generativelanguage.test/v1beta',
+  });
+  process.env.NAMMY_TEST_KEY = 'test-key';
+  await anthropic.chat(messages, tools);
+  await gemini.chat(messages, tools);
+
+  assert.equal(requests[0].body.tools[0].name, 'read');
+  assert.deepEqual(requests[0].body.tools[0].input_schema, tools[0].function.parameters);
+  assert.equal(requests[1].body.tools[0].functionDeclarations[0].name, 'read');
+  assert.deepEqual(requests[1].body.tools[0].functionDeclarations[0].parameters, tools[0].function.parameters);
+});
+
+test('interactive chat renders narration recovery and non-streaming fallback', async (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'nammy-chat-regression-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const fixture = join(temp, 'chat-fixture.mjs');
+  const chatUrl = pathToFileURL(join(ROOT, 'src/ui/chat.js')).href;
+  const loopUrl = pathToFileURL(join(ROOT, 'src/agent/loop.js')).href;
+  writeFileSync(fixture, `
+    import { startChat } from ${JSON.stringify(chatUrl)};
+    import { AgentLoop } from ${JSON.stringify(loopUrl)};
+    let calls = 0;
+    const provider = {
+      async chat(messages, tools, opts) {
+        calls++;
+        if (calls === 1) {
+          const text = 'Let me first look at your workspace.';
+          opts.onToken?.(text);
+          return { text, toolCalls: [], finishReason: 'stop' };
+        }
+        if (calls === 2) {
+          const text = 'Partial streamed text.';
+          opts.onToken?.(text);
+          return { text, toolCalls: [], finishReason: 'stalled' };
+        }
+        if (opts.stream) throw new Error('fallback must disable streaming');
+        return { text: 'Recovered in chat.', toolCalls: [], finishReason: 'stop' };
+      },
+    };
+    const modelInfo = {
+      name: 'mock', provider: 'openai-compatible',
+      endpoint: 'https://models.test/v1', model: 'mock', apiKeyEnv: 'NAMMY_TEST_KEY',
+    };
+    const session = AgentLoop.createSession(process.cwd(), 5, '');
+    await startChat({
+      provider, modelInfo, session, stream: true,
+      saveSessionFn() {}, memory: { list: () => [] },
+      confirmCallback: async () => true,
+    });
+  `, 'utf8');
+
+  const child = spawn(process.execPath, [fixture], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      HOME: temp,
+      USERPROFILE: temp,
+      NO_COLOR: '1',
+      NAMMY_TEST_KEY: 'test-key',
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let output = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => {
+    output += chunk.toString();
+    if (output.includes('Recovered in chat.') && !child.killed) {
+      setTimeout(() => child.stdin.write('/exit\n'), 100);
+    }
+  });
+  child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+  child.stdin.write('Inspect this project\n');
+
+  const code = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      child.kill();
+      reject(new Error(`interactive chat timed out\nSTDOUT:\n${output}\nSTDERR:\n${stderr}`));
+    }, 8000);
+    child.on('error', (err) => {
+      clearTimeout(timeout);
+      reject(err);
+    });
+    child.on('exit', (exitCode) => {
+      clearTimeout(timeout);
+      resolve(exitCode);
+    });
+  });
+
+  assert.equal(code, 0, `chat failed\nSTDOUT:\n${output}\nSTDERR:\n${stderr}`);
+  assert.match(output, /agent narrated without acting/);
+  assert.match(output, /retrying without streaming/);
+  assert.match(output, /Recovered in chat\./);
+  assert.doesNotMatch(output + stderr, /ReferenceError|spinner is not defined/);
+});

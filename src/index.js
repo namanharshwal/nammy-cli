@@ -874,7 +874,7 @@ async function handleSingleShot(config, prompt, modelOverride, providerOverride,
   let streamedText = false;
   let streamedReasoning = false;
   try {
-    const { text, done, iterations, reasoningContent } = await new AgentLoop({
+    const result = await new AgentLoop({
       provider, modelInfo, session, maxIterations: config.maxIterations, stream, mcpManager, memory, confirmCallback,
       onReasoning: (delta) => {
         if (streamedText) return;
@@ -887,9 +887,11 @@ async function handleSingleShot(config, prompt, modelOverride, providerOverride,
         process.stdout.write(delta);
       },
     }).run(prompt);
-    if (streamedText) {
+    const { text, done, iterations, reasoningContent } = result;
+    if (streamedText && result.streamed) {
       process.stdout.write('\n');
     } else {
+      if (streamedText) process.stdout.write('\n');
       if (reasoningContent) {
         console.log(c(`── 💭 reasoning ──`, 'dim'));
         console.log(c(String(reasoningContent).slice(0, 4000), 'dim'));

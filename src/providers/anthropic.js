@@ -82,11 +82,14 @@ export class AnthropicProvider extends BaseProvider {
     };
 
     if (tools && tools.length > 0) {
-      body.tools = tools.map((t) => ({
-        name: t.name,
-        description: t.description,
-        input_schema: t.parameters,
-      }));
+      body.tools = tools.map((t) => {
+        const fn = t.function || t;
+        return {
+          name: fn.name,
+          description: fn.description,
+          input_schema: fn.parameters,
+        };
+      });
     }
 
     const res = await fetchWithRetry(`${this.baseUrl}/messages`, {

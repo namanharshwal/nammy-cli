@@ -137,7 +137,14 @@ export class AgentLoop {
           const client = this.mcpManager.get(mcpInfo.name);
           if (client) {
             for (const mcpTool of client.tools) {
-              tools.push(mcpTool);
+              tools.push(mcpTool.type === 'function' ? mcpTool : {
+                type: 'function',
+                function: {
+                  name: mcpTool.name,
+                  description: mcpTool.description || '',
+                  parameters: mcpTool.parameters || { type: 'object', properties: {} },
+                },
+              });
             }
           }
         }
@@ -146,7 +153,10 @@ export class AgentLoop {
 
     // Build system prompt with tool descriptions
     const toolDescriptions = tools
-      .map((t) => `- ${t.name}: ${t.description}`)
+      .map((t) => {
+        const fn = t.function || t;
+        return `- ${fn.name}: ${fn.description}`;
+      })
       .join('\n');
 
     const projectInstructions = this.session.projectInstructions
@@ -188,6 +198,7 @@ export class AgentLoop {
     // AUTO mode works continuously — no iteration cap. The loop only
     // exits when the model produces a final answer (done).
     const maxIter = this.session?.autoMode ? Infinity : this.maxIterations;
+    let useStream = this.stream;
     for (let iter = 0; iter < maxIter; iter++) {
       // Auto-compaction: summarize older history near the context limit.
       const contextWindow = this.session?.contextWindow ?? 128_000;
@@ -211,12 +222,26 @@ export class AgentLoop {
         // Generous output budget so reasoning models never truncate mid-thought.
         temperature: this.session?.temperature ?? 0.3,
         maxTokens: this.session?.maxTokens ?? 8192,
-        stream: this.stream,
+        stream: useStream,
         onToken: this.onToken,
         onReasoning: this.onReasoning,
       });
-      if (this.stream && this.onToken) result.streamed = true;
+      if (useStream && this.onToken) result.streamed = true;
       accumulateUsage(result.usage);
+
+      // A broken SSE connection is not an output-budget problem. Preserve any
+      // partial text, then retry once through the non-streaming response path
+      // instead of repeating the same stalled request indefinitely.
+      if (result.finishReason === 'stalled') {
+        useStream = false;
+        if (result.text) messages.push({ role: 'assistant', content: result.text });
+        messages.push({
+          role: 'user',
+          content: '<system-reminder>The previous streaming response stalled before completion. Continue the original task NOW. If the next step needs workspace information, emit the actual tool call immediately; do not repeat the introduction or narrate without acting.</system-reminder>',
+        });
+        this.onNotice?.('model stream stalled — retrying without streaming…');
+        continue;
+      }
 
       // Output-budget continuation: when any call is cut off mid-generation
       // (finish_reason 'length'), CONTINUE in a fresh call — indefinitely.
@@ -234,9 +259,10 @@ export class AgentLoop {
         } else {
           this.onNotice?.('output budget reached — continuing…');
         }
+        if (result.text) messages.push({ role: 'assistant', content: result.text });
         messages.push({
           role: 'user',
-          content: '<system-reminder>Your previous response was cut off by the output-token budget mid-generation. CONTINUE exactly where you stopped — no repetition, no re-deliberation, no apologies. If you were writing code or file content, continue writing it from the cut point.</system-reminder>',
+          content: '<system-reminder>Your previous response was cut off by the output-token budget mid-generation. CONTINUE exactly where you stopped — no repetition, no re-deliberation, no apologies. If you were writing code or file content, continue writing it from the cut point. If the next step requires a tool, emit the tool call now.</system-reminder>',
         });
         continue; // unbounded continuation
       }

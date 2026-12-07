@@ -34,9 +34,9 @@
   "scripts": {
     "build": "node scripts/build.js",
     "obfuscate": "node scripts/obfuscate.js",
-    "test": "node scripts/test.js",
+    "test": "node scripts/test.js && node --test scripts/regression.test.js",
     "lint": "node scripts/lint.js",
-    "prepublishOnly": "node scripts/test.js && node scripts/lint.js"
+    "prepublishOnly": "npm test && npm run lint"
   },
   "files": [
     "bin/",

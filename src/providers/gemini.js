@@ -70,11 +70,14 @@ export class GeminiProvider extends BaseProvider {
 
     if (tools && tools.length > 0) {
       body.tools = [{
-        functionDeclarations: tools.map((t) => ({
-          name: t.name,
-          description: t.description,
-          parameters: t.parameters,
-        })),
+        functionDeclarations: tools.map((t) => {
+          const fn = t.function || t;
+          return {
+            name: fn.name,
+            description: fn.description,
+            parameters: fn.parameters,
+          };
+        }),
       }];
     }
 
