@@ -138,10 +138,15 @@ def _dismiss_toolbar_notice(pid, timeout_s=20.0):
 
 # ---- pitfall 3: dynamic dispatch avoids gen_py stub errors ----------------
 def get_dynamic_sw():
-    import win32com.client.dynamic
+    import win32com.client
     ao = win32com.client.GetActiveObject('SldWorks.Application')
-    ole = getattr(ao, '_oleobj_', ao)
-    return win32com.client.dynamic.Dispatch(ole)
+    try:
+        # static binding via generated typelib — resolves ALL members
+        return win32com.client.gencache.EnsureDispatch(ao)
+    except Exception:
+        import win32com.client.dynamic
+        ole = getattr(ao, '_oleobj_', ao)
+        return win32com.client.dynamic.Dispatch(ole)
 
 def fresh_doc():
     """FRESH SolidWorks + active doc via the STATIC (gen_py) binding.
@@ -314,7 +319,7 @@ def revolve_profile(doc, angle_deg=360.0, reverse=False):
         angle_deg * 0.017453292519943295, 0.0,  # Dir1Angle (rad), Dir2Angle
         False, False, 0.0, 0.0,              # OffsetReverse1/2, OffsetDistance1/2
         0, 0.0, 0.0,                         # ThinType, ThinThickness1/2
-        True,                                # Merge
+        bool(merge),                         # Merge (False = separate body)
         False, False                         # UseFeatScope, UseAutoSelect
     )
 
@@ -373,7 +378,7 @@ def select_axis_line_and_profile(doc, sketch_name, axis_line_index=1):
         sketch_name, 'SKETCH', 0.0, 0.0, 0.0, True, 0, NULL_DISP, 0)
     return ok1 and ok2
 
-def revolve_active_selection(doc, angle_deg=360.0):
+def revolve_active_selection(doc, angle_deg=360.0, merge=True):
     """FeatureRevolve2 over the current selection (axis line mark 4 + profile)."""
     import math
     return doc.FeatureManager.FeatureRevolve2(
@@ -464,3 +469,39 @@ def finish(doc, path, sw=None):
     except Exception:
         pass
     return saved
+# ---- per-body appearance + body enumeration (multi-material designs) ----
+def get_bodies(doc):
+    """All solid bodies in the part (static binding resolves GetBodies2)."""
+    bodies = []
+    try:
+        _, doc2 = fresh_doc()
+        if doc2 is not None:
+            doc = doc2
+    except Exception:
+        pass
+    try:
+        arr = doc.GetBodies2(0)
+        if arr is not None:
+            for b in arr:
+                bodies.append(b)
+    except Exception:
+        try:
+            arr = doc.GetBodies2(0, None)
+            if arr is not None:
+                for b in arr:
+                    bodies.append(b)
+        except Exception:
+            pass
+    return bodies
+
+def set_body_appearance(doc, index, rgb, alpha=0.0):
+    """Apply a 9-element appearance to body #index (0-based, in creation order)."""
+    bodies = get_bodies(doc)
+    if index >= len(bodies):
+        raise RuntimeError(f'Body {index} not found ({len(bodies)} bodies)')
+    vals = [rgb[0], rgb[1], rgb[2], 1.0, 0.6, 0.35, 0.3, alpha, 0.0]
+    bodies[index].MaterialPropertyValues = vals
+    return True
+
+def body_count(doc):
+    return len(get_bodies(doc))
