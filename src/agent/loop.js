@@ -41,6 +41,7 @@ Method — think and work deeply before answering:
 Rules:
 - If a tool returns an error, analyze the actual message and try a different approach — do not repeat the same failing call.
 - Keep reasoning SHORT and act: write the code, run the tool. For CAD/CAE creation, write the automation script and execute it rather than deliberating about implementation details.
+- NEVER announce an action without performing it in the same response: if you write 'Let me check…', the SAME response must contain the tool call. Announcing without acting is a failure.
 - CAD/DESIGN TASKS: load the solidworks-design skill, call todowrite with the build steps, then IMMEDIATELY write the complete script as your next action. All design decisions (dimensions, colors, positions, merge/clearance choices) go INTO the script as constants. NEVER reason about API behavior, merge semantics, appearance mechanics, or geometry alternatives — the skill and boilerplate answer all of it. If unsure about a helper, read nammy_sw_utils.py with the read tool instead of thinking about it.
 - You can call multiple independent tools in parallel in one turn.
 - Be concise in final answers, but never omit the exact solution steps, file paths, commands, or values the user asked for.
@@ -127,6 +128,7 @@ export class AgentLoop {
     }
     const effectivePrompt = prompt + reminders + queued;
 
+    this.session.nudgeCount = 0;
     const tools = [...getToolDefinitions()];
     // Add MCP tools if connected
     if (this.mcpManager) {
@@ -239,7 +241,25 @@ export class AgentLoop {
         continue; // unbounded continuation
       }
 
-    // If plain text response, we're done
+    // If plain text response, we're done — UNLESS the model only ANNOUNCED
+    // an action ("Let me look at…") without emitting a tool call. Narration
+    // without action gets one bounded nudge to actually act.
+    if (!result.toolCalls || result.toolCalls.length === 0) {
+      const rawText = (result.text || '').trim();
+      const announced = /^(let me|i'll|i am going|first,? (i|let)|now,? (i|let)|i(?:'| a)m (now )?(going to|checking|going))/i.test(rawText.split('\n')[0])
+        && rawText.length < 600;
+      const maxNudges = this.session?.autoMode ? 3 : 1;
+      if (announced && (this.session.nudgeCount ?? 0) < maxNudges) {
+        this.session.nudgeCount = (this.session.nudgeCount ?? 0) + 1;
+        messages.push({ role: 'assistant', content: result.text || '' });
+        messages.push({
+          role: 'user',
+          content: '<system-reminder>You announced an action but made no tool call. Perform it NOW: emit the actual tool call in this response. Do not narrate again.</system-reminder>',
+        });
+        this.onNotice?.('agent narrated without acting — continuing…');
+        continue;
+      }
+    }
     if (!result.toolCalls || result.toolCalls.length === 0) {
       let text = result.text || '';
       if (!text.trim()) {
