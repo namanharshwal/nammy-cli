@@ -10,6 +10,7 @@ import time
 import glob
 import ctypes
 import subprocess
+import atexit
 
 import psutil
 import pythoncom
@@ -222,6 +223,22 @@ def connect_sw_reliable(purge=True):
     raise RuntimeError(f'Could not connect to SolidWorks: {last_err}')
 
 # ---- part/assembly helpers --------------------------------------------------
+_SCRIPT_DOCUMENTS = []
+
+
+def _cleanup_script_documents():
+    """Close only documents created by this script, including failed runs."""
+    for owner, document in reversed(_SCRIPT_DOCUMENTS):
+        try:
+            owner.CloseDoc(safe_call(document.GetTitle))
+        except Exception:
+            pass
+    _SCRIPT_DOCUMENTS.clear()
+
+
+atexit.register(_cleanup_script_documents)
+
+
 def new_mmgs_part(sw):
     """New part document forced to MMGS, display clutter suppressed."""
     template = sw.GetUserPreferenceStringValue(8)
@@ -234,6 +251,7 @@ def new_mmgs_part(sw):
     doc.SetUserPreferenceToggle(4, False)      # hide axes
     doc.SetUserPreferenceToggle(26, False)     # hide sketches
     doc.SetUserPreferenceToggle(198, True)     # hide all types
+    _SCRIPT_DOCUMENTS.append((sw, doc))
     return doc
 
 def bracket_addtodb(sketch_mgr, on=True):
@@ -389,6 +407,59 @@ def hexagonal_pipe(doc, length_m, outer_diameter_m, inner_face_to_face_m):
           f'outer_diameter={outer_diameter_m * 1000:.3f} mm, '
           f'inner_face_to_face={inner_face_to_face_m * 1000:.3f} mm')
     return True
+
+
+def modern_speaker(doc):
+    """Deterministic nine-body smart speaker: shell, base, cap, six trim bands.
+
+    Uses only the verified revolve path; no experimental bevel/cut operations.
+    Dimensions are meters. Returns the verified solid-body count.
+    """
+    select_plane(doc, 'Front Plane')
+    start_sketch(doc)
+    axis = doc.SketchManager.CreateLine(0.0, -0.005, 0.0, 0.0, 0.255, 0.0)
+    axis.ConstructionGeometry = True
+    outer = [(0.058, 0.0), (0.061, 0.018), (0.064, 0.060),
+             (0.065, 0.120), (0.063, 0.185), (0.058, 0.240)]
+    sketch_spline(doc, outer)
+    doc.SketchManager.CreateLine(outer[-1][0], outer[-1][1], 0.0, 0.052, 0.240, 0.0)
+    doc.SketchManager.CreateLine(0.052, 0.240, 0.0, 0.052, 0.012, 0.0)
+    doc.SketchManager.CreateLine(0.052, 0.012, 0.0, 0.0, 0.012, 0.0)
+    doc.SketchManager.CreateLine(0.0, 0.012, 0.0, 0.0, 0.0, 0.0)
+    doc.SketchManager.CreateLine(0.0, 0.0, 0.0, outer[0][0], outer[0][1], 0.0)
+    end_sketch(doc)
+    select_axis_line_and_profile(doc, 'Sketch1', 1)
+    revolve_active_selection(doc, 360.0, merge=True)
+
+    # Deterministic sketch names are more reliable than active-window state.
+    def coaxial(sketch_name, radius, y0, y1, inner=0.0):
+        select_plane(doc, 'Front Plane')
+        start_sketch(doc)
+        ax = doc.SketchManager.CreateLine(0.0, y0 - 0.001, 0.0, 0.0, y1 + 0.001, 0.0)
+        ax.ConstructionGeometry = True
+        sketch_polyline(doc, [(inner, y0), (radius, y0), (radius, y1), (inner, y1)], close=True)
+        end_sketch(doc)
+        select_axis_line_and_profile(doc, sketch_name, 1)
+        revolve_active_selection(doc, 360.0, merge=False)
+
+    coaxial('Sketch2', 0.066, -0.006, -0.0002)       # floating metal base
+    coaxial('Sketch3', 0.0575, 0.2402, 0.244)        # touch-panel cap
+    bands = [(0.035, 0.0624, 0.0638), (0.060, 0.0642, 0.0658),
+             (0.085, 0.0650, 0.0666), (0.110, 0.0652, 0.0668),
+             (0.135, 0.0647, 0.0663), (0.160, 0.0640, 0.0656)]
+    for index, (y, inner, outer) in enumerate(bands):
+        coaxial('Sketch' + str(index + 4), outer, y, y + 0.0014, inner)
+
+    count = body_count(doc)
+    if count != 9:
+        raise RuntimeError(f'Speaker verification failed: expected 9 bodies, found {count}')
+    colors = [(0.12, 0.14, 0.18), (0.55, 0.58, 0.64), (0.08, 0.10, 0.14)]
+    colors += [(0.16, 0.55, 0.72) if i % 2 == 0 else (0.42, 0.46, 0.52) for i in range(6)]
+    for index, color in enumerate(colors):
+        set_body_appearance(doc, index, color)
+    print(f'MODERN_SPEAKER_VERIFIED: {count} separate bodies, 240 mm tall')
+    return count
+
 
 def save_as(doc, path):
     # 3-arg IModelDoc2::SaveAs3 — proven in the production robot pipeline.

@@ -42,7 +42,8 @@ from nammy_sw_utils import (connect_sw_reliable, new_mmgs_part, select_plane,
     start_sketch, end_sketch, sketch_circle, sketch_rectangle, sketch_polyline,
     sketch_spline, select_axis_line_and_profile, revolve_active_selection,
     extrude, cut_extrude, finish, set_appearance, set_body_appearance,
-    body_count, get_bodies, sketch_arc, sketch_regular_polygon, hexagonal_pipe)
+    body_count, get_bodies, sketch_arc, sketch_regular_polygon, hexagonal_pipe,
+    modern_speaker)
 
 sw = connect_sw_reliable(purge=False)   # attach/boot, dismiss modals
 doc = new_mmgs_part(sw)                 # new MMGS part
@@ -89,6 +90,13 @@ material (band+collar+prongs = gold, Merge=True), keep different-material
 parts as separate bodies with clearance gaps, then:
 `set_body_appearance(doc, 0, GOLD); set_body_appearance(doc, 1, ICE)`.
 Part-level `set_appearance` overrides everything — skip it for multi-material.
+
+**Modern speaker / smart enclosure:** do NOT invent bevel cuts or repeated
+experimental speaker scripts. Call `modern_speaker(doc)` after `new_mmgs_part`.
+It creates and verifies nine separate bodies: curved shell, metal base, top cap,
+and six clearance-fit trim rings, with per-body finishes. Then call `finish()`
+with the requested output path. Failed script documents are cleaned up
+automatically; do not manually close unrelated SolidWorks windows.
 
 **Extruded pipe / prism / enclosure (NO REVOLVE):** compute the outer polygon,
 draw ONE closed outer sketch, `end_sketch(doc)`, `extrude(doc, length_m)`.

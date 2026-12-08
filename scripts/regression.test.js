@@ -248,6 +248,8 @@ test('SolidWorks helpers use strict body checks and backup-preserving saves', ()
   assert.match(source, /REFUSING SAVE: part contains zero solid bodies/);
   assert.match(source, /VERIFIED_SAVE:/);
   assert.match(source, /def hexagonal_pipe\(/);
+  assert.match(source, /def modern_speaker\(/);
+  assert.match(source, /atexit\.register\(_cleanup_script_documents\)/);
   assert.match(source, /def open_document\(/);
 });
 
