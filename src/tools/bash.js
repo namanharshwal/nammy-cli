@@ -42,6 +42,12 @@ export async function bash({ command, timeout = 30000, description = '' }, workd
   if (!command || typeof command !== 'string') {
     return { error: 'bash requires a command string' };
   }
+  if (/^\s*nammy(?:\.cmd)?\s+cad\b/i.test(command)) {
+    return { error: 'Use the DIRECT cad tool: {action:"script"|"open", app:"solidworks", file:"…"}. Do not invoke nammy cad through bash.' };
+  }
+  if (process.platform === 'win32' && (/(?:^|[;&|]\s*)(?:ls|cat|test|head|find|rm)\b/i.test(command) || /\/dev\/null|<<\s*['"]?EOF/i.test(command))) {
+    return { error: 'That is Unix shell syntax, but this host uses Windows cmd.exe. Use read/stat/glob tools for files, or native cmd/PowerShell. Do not retry other Unix spellings.' };
+  }
   try {
     for (const pat of DESTRUCTIVE_PATTERNS) {
       if (pat.test(command)) {

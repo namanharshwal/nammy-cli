@@ -302,6 +302,29 @@ print('CONNECTED:', safe_call(sw.RevisionNumber))
   return { content: [stdout, stderr].filter(Boolean).join('\n').trim() || 'connected', tool: 'solidworks-connect' };
 }
 
+/** Open a document through the same reliable Python COM path as creation. */
+async function swOpen(file, workdir) {
+  const scriptPath = resolveInput(file, workdir);
+  if (!scriptPath || !fs.existsSync(scriptPath)) {
+    return { error: `CAD file does not exist: ${scriptPath || file || '(no file supplied)'}` };
+  }
+  provisionBoilerplate(workdir);
+  const script = join(workdir, 'nammy_sw_open.py');
+  fs.writeFileSync(script, `
+from nammy_sw_utils import connect_sw_reliable, open_document, body_count, safe_call
+sw = connect_sw_reliable(purge=False)
+doc = open_document(sw, ${JSON.stringify(scriptPath)}, verify_part=True)
+print('DOCUMENT_TYPE:', safe_call(doc.GetType))
+print('SOLID_BODIES:', body_count(doc))
+`, 'utf8');
+  const py = await resolvePython();
+  const { stdout, stderr } = await execFileAsync(py, [script], {
+    timeout: 180000, maxBuffer: 5_000_000, windowsHide: true, cwd: workdir,
+  });
+  const content = [stdout, stderr].filter(Boolean).join('\n').trim();
+  return { content, verified: /OPENED:/.test(content) && !/ZERO SOLID/.test(content), tool: 'solidworks-open' };
+}
+
 /** Execute an agent/user Python COM script with the boilerplate importable. */
 async function swRunScript(file, workdir) {
   if (process.platform !== 'win32') return { error: 'SolidWorks COM automation requires Windows.' };
@@ -317,11 +340,31 @@ async function swRunScript(file, workdir) {
   } catch { hadRunning = true; }
   provisionBoilerplate(path.dirname(scriptPath));
   const py = await resolvePython();
-  const { stdout, stderr } = await execFileAsync(py, [scriptPath], {
-    timeout: 1800000, maxBuffer: 20_000_000, windowsHide: true, cwd: path.dirname(scriptPath),
-  });
-  await cleanupIfWeBooted(hadRunning, py);
-  return { content: [stdout, stderr].filter(Boolean).join('\n').trim() || '(no output)', tool: 'solidworks-script' };
+  let stdout = '';
+  let stderr = '';
+  let executionError = null;
+  try {
+    ({ stdout, stderr } = await execFileAsync(py, [scriptPath], {
+      timeout: 1800000, maxBuffer: 20_000_000, windowsHide: true, cwd: path.dirname(scriptPath),
+    }));
+  } catch (err) {
+    executionError = err;
+    stdout = err.stdout || '';
+    stderr = err.stderr || '';
+  } finally {
+    await cleanupIfWeBooted(hadRunning, py);
+  }
+  const content = [stdout, stderr].filter(Boolean).join('\n').trim() || '(no output)';
+  if (executionError) {
+    return { error: `SolidWorks script failed (exit ${executionError.code ?? 1})`, content, exitCode: executionError.code ?? 1, tool: 'solidworks-script' };
+  }
+  const explicitFailure = /Traceback \(most recent|REFUSING (?:SAVE|SUCCESS)|Finish (?:returned|result):\s*False|OPENED FILE HAS ZERO SOLID/i.test(content);
+  const hasZeroBodies = /(?:Total bodies|Final body count|Bodies after revolve):\s*0\b/i.test(content);
+  const hasSolidBodies = /(?:Total bodies|Final body count|Bodies after revolve):\s*[1-9]\d*\b/i.test(content);
+  if (explicitFailure || (hasZeroBodies && !hasSolidBodies)) {
+    return { error: 'SolidWorks verification failed — no valid solid/save was proven', content, verified: false, tool: 'solidworks-script' };
+  }
+  return { content, verified: /VERIFIED_SAVE:/.test(content), tool: 'solidworks-script' };
 }
 
 // ---------- main entry ----------
@@ -341,6 +384,7 @@ export async function cad({ action = 'status', app = '', file = '', command = ''
     if (app === 'solidworks' || app === 'sw') {
       if (action === 'connect') return await swConnect();
       if (action === 'script') return await swRunScript(file, workdir);
+      if (action === 'open') return await swOpen(file, workdir);
       return await solidworksAction(action, file, workdir);
     }
     if (app === 'ansys') return await ansysAction(action, file, workdir);

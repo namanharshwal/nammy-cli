@@ -226,6 +226,8 @@ def new_mmgs_part(sw):
     """New part document forced to MMGS, display clutter suppressed."""
     template = sw.GetUserPreferenceStringValue(8)
     doc = sw.NewDocument(template, 0, 0, 0)
+    if doc is None:
+        raise RuntimeError('SolidWorks returned no document (part template unavailable)')
     doc.SetUserPreferenceIntegerValue(46, 1)   # MMGS
     doc.SetUnits(1, 0, 0, 0, False)            # mm, 0 decimals
     doc.SetUserPreferenceToggle(5, False)      # hide planes
@@ -266,6 +268,8 @@ def end_sketch(doc):
         if doc.Extension.SelectByID2(name, 'SKETCH', 0.0, 0.0, 0.0, False, 0, NULL_DISP, 0):
             feat = name
             break
+    if feat is None:
+        raise RuntimeError('Sketch ended but no sketch feature could be selected')
     return feat
 
 def sketch_circle(doc, cx_m, cy_m, radius_m):
@@ -283,7 +287,7 @@ def sketch_rectangle(doc, x0_m, y0_m, x1_m, y1_m):
 def extrude(doc, depth_m, reverse=False):
     """Boss-extrude the active sketch. depth in METERS.
     Signature verified against the SolidWorks 2024 type library (23 args)."""
-    return doc.FeatureManager.FeatureExtrusion2(
+    feat = doc.FeatureManager.FeatureExtrusion2(
         True, False, bool(reverse),          # Sd, Flip, Dir
         0, 0,                                # T1, T2 (0 = blind)
         depth_m, 0.0,                        # D1, D2
@@ -293,11 +297,14 @@ def extrude(doc, depth_m, reverse=False):
         False, False,                        # UseFeatScope, UseAutoSelect
         0, 0.0, False                        # T0, StartOffset, FlipStartOffset
     )
+    if feat is None:
+        raise RuntimeError('Boss extrude returned no feature (check closed sketch and depth)')
+    return feat
 
 def cut_extrude(doc, depth_m, reverse=False):
     """Cut-extrude the active sketch. depth in METERS.
     Signature verified against the SolidWorks 2024 type library (27 args)."""
-    return doc.FeatureManager.FeatureCut4(
+    feat = doc.FeatureManager.FeatureCut4(
         True, False, bool(reverse),          # Sd, FlipSideToCut, Dir
         0, 0,                                # T1, T2 (0 = blind)
         depth_m, 0.0,                        # D1, D2
@@ -307,11 +314,14 @@ def cut_extrude(doc, depth_m, reverse=False):
         False, False, False, False, False,   # UseFeatScope, UseAutoSelect, AsmScope, AutoSelect, Propagate
         0, 0.0, False, False                 # T0, StartOffset, FlipStartOffset, OptimizeGeometry
     )
+    if feat is None:
+        raise RuntimeError('Cut extrude returned no feature (check that the cut intersects a body)')
+    return feat
 
-def revolve_profile(doc, angle_deg=360.0, reverse=False):
+def revolve_profile(doc, angle_deg=360.0, reverse=False, merge=True):
     """Revolve the active closed profile sketch around an axis line in the
     sketch. Signature verified against the type library (20 args)."""
-    return doc.FeatureManager.FeatureRevolve2(
+    feat = doc.FeatureManager.FeatureRevolve2(
         True, True, False, False,            # SingleDir, IsSolid, IsThin, IsCut
         bool(reverse),                       # ReverseDir
         False,                               # BothDirectionUpToSameEntity
@@ -322,6 +332,9 @@ def revolve_profile(doc, angle_deg=360.0, reverse=False):
         bool(merge),                         # Merge (False = separate body)
         False, False                         # UseFeatScope, UseAutoSelect
     )
+    if feat is None:
+        raise RuntimeError('Revolve returned no feature (check axis and closed non-intersecting profile)')
+    return feat
 
 def sketch_polyline(doc, points_m, close=True):
     """Connected lines through points [(x,y), ...] in the active sketch (meters).
@@ -335,7 +348,47 @@ def sketch_polyline(doc, points_m, close=True):
         (x1, y1), (x2, y2) = pts[i], pts[i + 1]
         segs.append(doc.SketchManager.CreateLine(x1, y1, 0.0, x2, y2, 0.0))
     doc.SketchManager.AddToDB = False
+    if any(seg is None for seg in segs):
+        raise RuntimeError('Polyline segment creation failed')
     return segs
+
+
+def sketch_regular_polygon(doc, sides, circumradius_m, phase_rad=0.0):
+    """Closed regular polygon centered on the active sketch origin (meters)."""
+    if sides < 3 or circumradius_m <= 0:
+        raise ValueError('Polygon needs >=3 sides and a positive circumradius')
+    pts = [(circumradius_m * math.cos(phase_rad + i * 2 * math.pi / sides),
+            circumradius_m * math.sin(phase_rad + i * 2 * math.pi / sides)) for i in range(sides)]
+    return sketch_polyline(doc, pts, close=True)
+
+
+def hexagonal_pipe(doc, length_m, outer_diameter_m, inner_face_to_face_m):
+    """One-solid hex pipe: outer extrude + inner cut, no revolve/probe scripts."""
+    if min(length_m, outer_diameter_m, inner_face_to_face_m) <= 0:
+        raise ValueError('Pipe dimensions must be positive')
+    inner_radius = inner_face_to_face_m / (2.0 * math.cos(math.pi / 6.0))
+    outer_radius = outer_diameter_m / 2.0
+    if inner_radius >= outer_radius:
+        raise ValueError('Inner hexagon must be smaller than the outer hexagon')
+    select_plane(doc, 'Top Plane')
+    start_sketch(doc)
+    sketch_regular_polygon(doc, 6, outer_radius)
+    end_sketch(doc)
+    extrude(doc, length_m)
+    select_plane(doc, 'Top Plane')
+    start_sketch(doc)
+    sketch_regular_polygon(doc, 6, inner_radius)
+    end_sketch(doc)
+    # Top Plane boss uses the plane's reverse normal on this SW build; the cut
+    # must travel through that same side, with margin beyond both end faces.
+    cut_extrude(doc, length_m * 1.2, reverse=True)
+    count = body_count(doc)
+    if count != 1:
+        raise RuntimeError(f'Hex pipe verification failed: expected 1 solid, found {count}')
+    print(f'HEX_PIPE_VERIFIED: 1 solid, length={length_m * 1000:.3f} mm, '
+          f'outer_diameter={outer_diameter_m * 1000:.3f} mm, '
+          f'inner_face_to_face={inner_face_to_face_m * 1000:.3f} mm')
+    return True
 
 def save_as(doc, path):
     # 3-arg IModelDoc2::SaveAs3 — proven in the production robot pipeline.
@@ -376,12 +429,14 @@ def select_axis_line_and_profile(doc, sketch_name, axis_line_index=1):
         0.0, 0.0, 0.0, False, 4, NULL_DISP, 0)
     ok2 = doc.Extension.SelectByID2(
         sketch_name, 'SKETCH', 0.0, 0.0, 0.0, True, 0, NULL_DISP, 0)
-    return ok1 and ok2
+    if not (ok1 and ok2):
+        raise RuntimeError(f'Could not select axis Line{axis_line_index} and profile {sketch_name}')
+    return True
 
 def revolve_active_selection(doc, angle_deg=360.0, merge=True):
     """FeatureRevolve2 over the current selection (axis line mark 4 + profile)."""
     import math
-    return doc.FeatureManager.FeatureRevolve2(
+    feat = doc.FeatureManager.FeatureRevolve2(
         True, True, False, False,            # SingleDir, IsSolid, IsThin, IsCut
         False,                               # ReverseDir
         False,                               # BothDirectionUpToSameEntity
@@ -389,9 +444,12 @@ def revolve_active_selection(doc, angle_deg=360.0, merge=True):
         angle_deg * math.pi / 180.0, 0.0,    # Dir1Angle, Dir2Angle (rad)
         False, False, 0.0, 0.0,              # OffsetReverse1/2, OffsetDistance1/2
         0, 0.0, 0.0,                         # ThinType, ThinThickness1/2
-        True,                                # Merge
+        bool(merge),                         # Merge (False = separate body)
         False, False                         # UseFeatScope, UseAutoSelect
     )
+    if feat is None:
+        raise RuntimeError('Revolve returned no feature (check construction axis and closed profile)')
+    return feat
 
 def fillet_last_feature_edge(doc, radius_m, pick_point_m):
     """Fillet an edge of the last feature, picked by a 3D point ON the edge
@@ -434,7 +492,7 @@ def fillet_edge(doc, radius_m, pick_points):
 def set_appearance(doc, rgb, alpha=0.0):
     """Set model appearance: rgb=(r,g,b) 0-1 floats."""
     vals = [rgb[0], rgb[1], rgb[2], 1.0, 0.6, 0.35, 0.3, alpha, 0.0]
-    doc.MaterialPropertyValues = vals
+    doc.MaterialPropertyValues = double_array(vals)
 
 def mass_properties(doc):
     """Return mass-properties object (volume, mass) or None."""
@@ -446,53 +504,88 @@ def mass_properties(doc):
         except Exception:
             return None
 
-def finish(doc, path, sw=None):
-    """Save, verify on disk, then CLOSE the document window — via a FRESH
-    GetActiveObject reference (stale refs break SaveAs3/CloseDoc)."""
-    try:
-        if os.path.exists(path):
-            os.remove(path)
-    except Exception:
-        pass
+def finish(doc, path, sw=None, close=True):
+    """Validate solids, save with backup preservation, verify, then close.
+
+    Failure raises instead of returning a success-looking False. An existing
+    file is restored if the replacement save fails for any reason.
+    """
+    path = os.path.abspath(path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    doc_type = safe_call(doc.GetType)
+    if doc_type == 1 and body_count(doc) < 1:
+        raise RuntimeError('REFUSING SAVE: part contains zero solid bodies')
+
+    backup = None
+    if os.path.exists(path):
+        backup = path + '.nammy-backup-' + str(os.getpid())
+        os.replace(path, backup)
     saved = False
+    save_error = None
     try:
-        sw2, doc2 = fresh_doc()
-        target = doc2 if doc2 is not None else doc
-        target.SaveAs3(path, 0, 1)
-        saved = os.path.exists(path)
-    except Exception as e:
-        print('save error:', str(e)[:120])
-    try:
-        sw2, doc2 = fresh_doc()
-        if doc2 is not None:
-            sw2.CloseDoc(safe_call(doc2.GetTitle))
-    except Exception:
-        pass
-    return saved
-# ---- per-body appearance + body enumeration (multi-material designs) ----
-def get_bodies(doc):
-    """All solid bodies in the part (static binding resolves GetBodies2)."""
-    bodies = []
-    try:
-        _, doc2 = fresh_doc()
-        if doc2 is not None:
-            doc = doc2
-    except Exception:
-        pass
-    try:
-        arr = doc.GetBodies2(0)
-        if arr is not None:
-            for b in arr:
-                bodies.append(b)
-    except Exception:
+        doc.SaveAs3(path, 0, 1)
+        saved = os.path.isfile(path) and os.path.getsize(path) > 1024
+    except Exception as exc:
+        save_error = exc
+        saved = os.path.isfile(path) and os.path.getsize(path) > 1024
+    if not saved:
+        if backup and os.path.exists(backup):
+            os.replace(backup, path)
+        detail = f': {save_error}' if save_error else ''
+        raise RuntimeError(f'REFUSING SUCCESS: SolidWorks did not save a valid file{detail}')
+    if backup and os.path.exists(backup):
+        os.remove(backup)
+
+    if close:
         try:
-            arr = doc.GetBodies2(0, None)
-            if arr is not None:
-                for b in arr:
-                    bodies.append(b)
+            title = safe_call(doc.GetTitle)
+            owner = sw
+            if owner is None:
+                owner, _ = fresh_doc()
+            if owner is not None:
+                owner.CloseDoc(title)
         except Exception:
             pass
-    return bodies
+    print(f'VERIFIED_SAVE: {path} ({os.path.getsize(path)} bytes)')
+    return True
+
+
+def open_document(sw, path, verify_part=True):
+    """Open a native document through the reliable connection with its real type."""
+    path = os.path.abspath(path)
+    if not os.path.isfile(path):
+        raise RuntimeError(f'CAD file does not exist: {path}')
+    ext = os.path.splitext(path)[1].lower()
+    doc_type = {'.sldprt': 1, '.sldasm': 2, '.slddrw': 3}.get(ext)
+    if doc_type is None:
+        raise RuntimeError(f'Unsupported SolidWorks document type: {ext}')
+    errors = byref_int(0)
+    warnings = byref_int(0)
+    doc = sw.OpenDoc6(path, doc_type, 0, '', errors, warnings)
+    if doc is None:
+        raise RuntimeError(f'SolidWorks OpenDoc6 failed (error={getattr(errors, "value", errors)})')
+    sw.Visible = True
+    if verify_part and doc_type == 1 and body_count(doc) < 1:
+        raise RuntimeError('OPENED FILE HAS ZERO SOLID BODIES — treating it as invalid')
+    print(f'OPENED: {path}')
+    return doc
+# ---- per-body appearance + body enumeration (multi-material designs) ----
+def get_bodies(doc):
+    """All solid bodies from THIS document, never whichever window is active."""
+    if doc is None:
+        return []
+    try:
+        # SolidWorks 2024 requires (bodyType, visibleOnly); omitting the second
+        # argument or passing None produces the false zero-body failures.
+        arr = doc.GetBodies2(0, False)
+    except Exception:
+        return []
+    if arr is None:
+        return []
+    try:
+        return list(arr)
+    except TypeError:
+        return [arr]
 
 def set_body_appearance(doc, index, rgb, alpha=0.0):
     """Apply a 9-element appearance to body #index (0-based, in creation order)."""
@@ -500,7 +593,7 @@ def set_body_appearance(doc, index, rgb, alpha=0.0):
     if index >= len(bodies):
         raise RuntimeError(f'Body {index} not found ({len(bodies)} bodies)')
     vals = [rgb[0], rgb[1], rgb[2], 1.0, 0.6, 0.35, 0.3, alpha, 0.0]
-    bodies[index].MaterialPropertyValues = vals
+    bodies[index].MaterialPropertyValues = double_array(vals)
     return True
 
 def body_count(doc):

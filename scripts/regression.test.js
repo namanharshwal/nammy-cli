@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +12,7 @@ import { AnthropicProvider } from '../src/providers/anthropic.js';
 import { GeminiProvider } from '../src/providers/gemini.js';
 import { ActivityFeed, collapsedSummary } from '../src/ui/activity.js';
 import { Spinner } from '../src/ui/index.js';
+import { bash } from '../src/tools/bash.js';
 
 const ROOT = process.cwd();
 const modelInfo = {
@@ -218,6 +219,45 @@ test('Anthropic and Gemini unwrap OpenAI-format tool definitions', async (t) => 
   assert.deepEqual(requests[0].body.tools[0].input_schema, tools[0].function.parameters);
   assert.equal(requests[1].body.tools[0].functionDeclarations[0].name, 'read');
   assert.deepEqual(requests[1].body.tools[0].functionDeclarations[0].parameters, tools[0].function.parameters);
+});
+
+test('final agent result preserves streamed delivery state', async () => {
+  const provider = {
+    async chat(messages, tools, opts) {
+      opts.onToken?.('streamed answer');
+      return { text: 'streamed answer', toolCalls: [], finishReason: 'stop' };
+    },
+  };
+  const result = await new AgentLoop({
+    provider,
+    modelInfo,
+    session: sessionStub(),
+    stream: true,
+    chatDb: chatDbStub(),
+    onToken() {},
+  }).run('Answer once');
+  assert.equal(result.text, 'streamed answer');
+  assert.equal(result.streamed, true, 'chat must not render a streamed answer twice');
+});
+
+test('SolidWorks helpers use strict body checks and backup-preserving saves', () => {
+  const source = readFileSync(join(ROOT, 'src/cad/sw_boilerplate.py'), 'utf8');
+  assert.match(source, /GetBodies2\(0, False\)/);
+  assert.doesNotMatch(source, /GetBodies2\(0, None\)/);
+  assert.match(source, /bool\(merge\)/);
+  assert.match(source, /REFUSING SAVE: part contains zero solid bodies/);
+  assert.match(source, /VERIFIED_SAVE:/);
+  assert.match(source, /def hexagonal_pipe\(/);
+  assert.match(source, /def open_document\(/);
+});
+
+test('bash rejects CAD detours and incompatible Windows shell syntax', async () => {
+  const detour = await bash({ command: 'nammy cad solidworks script design.py' }, ROOT);
+  assert.match(detour.error, /DIRECT cad tool/);
+  if (process.platform === 'win32') {
+    const unix = await bash({ command: 'ls -la /tmp/design.SLDPRT' }, ROOT);
+    assert.match(unix.error, /Windows cmd\.exe/);
+  }
 });
 
 test('activity feed groups tools and summarizes collapsed failures', (t) => {

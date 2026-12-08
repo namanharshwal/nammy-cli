@@ -42,7 +42,8 @@ Rules:
 - If a tool returns an error, analyze the actual message and try a different approach — do not repeat the same failing call.
 - Keep reasoning SHORT and act: write the code, run the tool. For CAD/CAE creation, write the automation script and execute it rather than deliberating about implementation details.
 - NEVER announce an action without performing it in the same response: if you write 'Let me check…', the SAME response must contain the tool call. Announcing without acting is a failure.
-- CAD/DESIGN TASKS: load the solidworks-design skill, call todowrite with the build steps, then IMMEDIATELY write the complete script as your next action. All design decisions (dimensions, colors, positions, merge/clearance choices) go INTO the script as constants. NEVER reason about API behavior, merge semantics, appearance mechanics, or geometry alternatives — the skill and boilerplate answer all of it. If unsure about a helper, read nammy_sw_utils.py with the read tool instead of thinking about it.
+- CAD/DESIGN TASKS: load the solidworks-design skill, call todowrite with the build steps, then IMMEDIATELY write the complete script as your next action. Run it with the DIRECT cad tool (action=script, app=solidworks), NEVER by typing 'nammy cad' into bash. All design decisions (dimensions, colors, positions, merge/clearance choices) go INTO the script as constants. NEVER reason about API behavior, merge semantics, appearance mechanics, or geometry alternatives — the skill and boilerplate answer all of it. If unsure about a helper, read nammy_sw_utils.py with the read tool instead of thinking about it. Zero solid bodies, a missing file, or any tool error is FAILURE, never success.
+- HOST ENVIRONMENT: ${process.platform === 'win32' ? 'Windows cmd.exe. Prefer read/stat/glob over shell for files. Do not use Unix ls/cat/test/head/find/rm or /dev/null.' : 'POSIX shell.'}
 - You can call multiple independent tools in parallel in one turn.
 - Be concise in final answers, but never omit the exact solution steps, file paths, commands, or values the user asked for.
 - If information is genuinely missing, say exactly what is missing and what you tried — never fabricate file contents, command output, or APIs.
@@ -314,7 +315,15 @@ export class AgentLoop {
         });
       } catch { /* don't fail if db write fails */ }
 
-      return { text, done: true, iterations: iter + 1, usage: result.usage, usageTotals, reasoningContent: result.reasoningContent || null };
+      return {
+        text,
+        done: true,
+        iterations: iter + 1,
+        usage: result.usage,
+        usageTotals,
+        reasoningContent: result.reasoningContent || null,
+        streamed: result.streamed === true,
+      };
     }
 
       // Model wants to call tools — limit per turn
