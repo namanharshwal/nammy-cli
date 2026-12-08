@@ -78,7 +78,8 @@ export async function startChat({
   // ---- Header ----
   console.log(NAMMY_DIAMOND);
   console.log(t(`  ⚡ nammy-cli — ${modelInfo.name}${session.planMode ? '  🔒 PLAN (read-only)' : session.autoMode ? '  ⚡ AUTO (full access)' : ''}${session.fastMode ? '  ⚡ FAST' : ''}`, 'header'));
-  console.log(t(`  ${modelInfo.name} — ${modelInfo.endpoint}${stream ? '  (streaming)' : ''}`, 'dim'));
+  console.log(t(`  ${modelInfo.name} · ${modelInfo.model}${stream ? '  (streaming)' : ''}`, 'dim'));
+  console.log(t(`  ${modelInfo.endpoint}`, 'dim'));
   if (projectInstructions) console.log(t(`  📄 Project instructions loaded (NAMMY.md)`, 'dim'));
   console.log(t('  ' + separator(), 'border'));
   console.log('');
