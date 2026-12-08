@@ -12,7 +12,7 @@ import { saveSession, loadSession, listSessions, clearSessions } from '../sessio
 import { loadProjectInstructions, useModel, saveConfig } from '../config.js';
 import { ChatDatabase } from '../database/index.js';
 import { NAMMY_DIAMOND } from './logo.js';
-import { getTodos } from '../tools/todowrite.js';
+import { ActivityFeed } from './activity.js';
 import { arrowSelect, reasoningPicker, REASONING_LEVELS } from './picker.js';
 import { loadPromptHistory, recordPrompt, clearPromptHistory } from '../prompt-history/store.js';
 import { OpenAICompatibleProvider } from '../providers/openai.js';
@@ -83,6 +83,7 @@ export async function startChat({
   console.log(t('  ' + separator(), 'border'));
   console.log('');
   console.log(t(`  Type a task, or /help for commands. /exit to quit.`, 'dim'));
+  console.log(t(`  Ctrl+O expands the latest action · ↑/↓ recalls prompts`, 'dim'));
   console.log('');
 
   const prompt = () => {
@@ -121,170 +122,33 @@ export async function startChat({
       return;
     }
     busy = true;
-    const useStreaming = !!stream;
-    let streamedText = false;
-    let streamNeedsNewline = false;
-    const spinner = process.stdout.isTTY
-      ? new Spinner(t('  ⚡ Waiting for model…', 'spinner'))
-      : null;
-    spinner?.start();
-    const breakStreamLine = () => {
-      if (!streamNeedsNewline) return;
-      process.stdout.write('\n');
-      streamNeedsNewline = false;
-    };
+    const feed = new ActivityFeed({
+      stream: !!stream,
+      autoMode: !!session.autoMode,
+      modelName: modelInfo.name,
+    });
+    feed.start();
 
-    // ---- activity feed state ----
-    let thought = null;            // {start, preview} while reasoning streams
-    let actShown = 0;              // activity lines printed this run
-    const ACT_MAX = 10;            // collapse the rest into '… N more actions'
-    let actHidden = 0;
-    const actsByKind = {};         // trailing summary counts
-
-    const fmtDur = (ms) => {
-      const s = Math.max(1, Math.round(ms / 1000));
-      return s >= 60 ? (Math.floor(s / 60) + 'm ' + (s % 60) + 's') : (s + 's');
-    };
-    const width = () => process.stdout.columns || 80;
-
-    // live animated '⟨frame⟩ Thinking… (Ns)' line, overwritten in place
-    // via \r (VT-independent) — blinks/advances 8x per second with elapsed time
-    let thinkTimer = null;
-    let thinkFrame = 0;
-    const THINK_FRAMES = ['◆', '◇', '◈', '◇'];
-    const showThinkingLive = () => {
-      const w = width();
-      const col = tc('spinner') || tc('info');
-      const secs = thought ? Math.round((Date.now() - thought.start) / 1000) : 0;
-      const line = '  ' + col + THINK_FRAMES[thinkFrame] + ' Thinking…' + (secs > 0 ? ' ' + secs + 's' : '') + '\x1b[0m';
-      process.stdout.write('\r' + (line + ' '.repeat(Math.max(0, w - line.length))).slice(0, w));
-    };
-    const startThinkingTimer = () => {
-      stopThinkingTimer();
-      thinkTimer = setInterval(() => {
-        thinkFrame = (thinkFrame + 1) % THINK_FRAMES.length;
-        showThinkingLive();
-      }, 140);
-    };
-    const stopThinkingTimer = () => {
-      if (thinkTimer) { clearInterval(thinkTimer); thinkTimer = null; }
-    };
-    const clearLive = () => {
-      const w = width();
-      process.stdout.write('\r' + ' '.repeat(w) + '\r');
-    };
-    // flush one completed thought:  ○ Thought for 12s (preview…)
-    const flushThought = () => {
-      if (!thought) return;
-      stopThinkingTimer();
-      const dur = fmtDur(Date.now() - thought.start);
-      const prev = thought.preview.length > 84
-        ? thought.preview.slice(0, 81) + '…' : thought.preview;
-      clearLive();
-      console.log(t(`  ○ Thought for ${dur}`, 'accent') + t(prev ? ' (' + prev + ')' : '', 'dim'));
-      thought = null;
-    };
-
-    // categorize a tool call into an antigravity-style action line
-    const describeAction = (name, input) => {
-      const inp = input && typeof input === 'object' ? input : {};
-      const p = (v) => (v == null ? '' : String(v));
-      switch (name) {
-        case 'bash': {
-          const c = p(inp.command).replace(/\s+/g, ' ').slice(0, 52);
-          return { verb: 'Ran 1 command', detail: c };
-        }
-        case 'read': case 'ls': case 'stat':
-          return { verb: 'Read 1 file', detail: p(inp.path).split(/[\\/]/).pop() };
-        case 'glob': case 'grep':
-          return { verb: 'Searched', detail: p(inp.pattern).slice(0, 40) };
-        case 'write': case 'edit':
-          return { verb: 'Edited 1 file', detail: p(inp.path).split(/[\\/]/).pop() };
-        case 'todowrite':
-          return { verb: 'Updated tasks', detail: '' };
-        case 'skill':
-          return { verb: 'Loaded skill', detail: p(inp.name) };
-        default:
-          if (/agent/i.test(name)) return { verb: 'Agent task', detail: p(inp.task || inp.name).slice(0, 40) };
-          return { verb: 'Used ' + name, detail: '' };
-      }
-    };
-
-    const showAction = (name, input, res) => {
-      if (thought) flushThought();
-      spinner?.stop();
-      breakStreamLine();
-      if (name === 'todowrite') { renderTodos(); spinner?.start(); return; }
-      const d = describeAction(name, input);
-      const status = res?.error ? t(' ✗', 'error') : '';
-      if (actShown < ACT_MAX) {
-        const verbCol = d.verb.startsWith('Ran') ? 'header' : d.verb.startsWith('Edited') ? 'success' : d.verb.startsWith('Read') || d.verb.startsWith('Searched') ? 'info' : 'accent';
-        const detail = d.detail ? t(' (' + d.detail + ')', 'dim') : '';
-        console.log(t('  ● ', 'accent') + t(d.verb, verbCol) + detail + status);
-        actShown++;
-      } else {
-        actHidden++;
-        const w = width();
-        const line = t(`  … ${actHidden} more action${actHidden === 1 ? '' : 's'} — collapsed`, 'dim');
-        process.stdout.write('\r' + (line + ' '.repeat(Math.max(0, w - line.length))).slice(0, w));
-      }
-      spinner?.start();
-    };
-
-    const renderTodos = () => {
-      try {
-        const todos = getTodos();
-        if (!todos || todos.length === 0) return;
-        const done = todos.filter((x) => x.status === 'completed').length;
-        const spin = ['⣾', '⣽', '⣻', '⢿', '⡿', '⣟', '⣯', '⣷'][Math.floor(Date.now() / 120) % 8];
-        console.log(t('  ' + spin, 'accent') + t(`  ${done}/${todos.length} steps`, 'header'));
-        for (const td of todos) {
-          const mark = td.status === 'completed' ? '✓' : td.status === 'in_progress' ? '●' : '○';
-          const markCol = td.status === 'completed' ? 'success' : td.status === 'in_progress' ? 'accent' : 'dim';
-          console.log(t('     ' + mark + ' ', markCol) + t(td.content, td.status === 'in_progress' ? 'header' : 'dim'));
-        }
-      } catch { /* todo render must never break the run */ }
-    };
 
     try {
       const result = await new AgentLoop({
         provider: providerHolder.current, modelInfo, session,
         maxIterations: session.maxIterations,
         stream, mcpManager, memory, confirmCallback, chatDb,
-        onNotice: (note) => {
-          if (thought) flushThought();
-          spinner?.stop();
-          breakStreamLine();
-          console.log(t(`  ⚙ ${note}`, 'dim'));
-          spinner?.start();
-        },
-        onReasoning: (delta) => {
-          if (!useStreaming) return;   // non-streaming: full block after result
-          spinner?.stop();
-          if (!thought) { thought = { start: Date.now(), preview: '' }; showThinkingLive(); startThinkingTimer(); }
-          if (thought.preview.length < 90) thought.preview += String(delta).replace(/\s+/g, ' ');
-        },
-        onToken: (delta) => {
-          spinner?.stop();
-          if (thought) { flushThought(); }
-          if (!streamedText) { clearLive(); streamedText = true; }
-          process.stdout.write(delta);
-          streamNeedsNewline = !String(delta).endsWith('\n');
-        },
-        onToolCall: showAction,
+        onNotice: (note) => feed.notice(note),
+        onReasoning: (delta) => feed.reasoning(delta),
+        onToken: (delta) => feed.token(delta),
+        onToolStart: (name, input) => feed.toolStart(name, input),
+        onToolCall: (name, input, result) => feed.toolCall(name, input, result),
       }).run(input);
 
-      spinner?.stop();
-      stopThinkingTimer();
-      if (thought) flushThought();
-      if (actHidden > 0) console.log(t(`  … ${actHidden} more actions in this run`, 'dim'));
-      actShown = 0; actHidden = 0;
+      const hadStreamedText = feed.streamedText;
+      feed.stop();
 
       // Skip re-render only when THIS final response was streamed. After an
       // SSE stall the fallback is non-streaming, even if an earlier attempt
       // printed partial text, so its final answer must still be rendered.
-      breakStreamLine();
-      if (!streamedText || !result.streamed) {
+      if (!hadStreamedText || !result.streamed) {
         if (result.reasoningContent) {
           console.log('');
           console.log(t(`  💭 reasoning`, 'dim'));
@@ -303,7 +167,7 @@ export async function startChat({
         console.log(indented);
         console.log(t('  ' + separator(), 'border'));
       } else {
-        process.stdout.write('\n\n');
+        process.stdout.write('\n');
       }
 
       const meta = [];
@@ -312,6 +176,7 @@ export async function startChat({
       else if (result.usage) meta.push(`${result.usage.totalTokens || result.usage.total_tokens || '?'} tokens`);
       if (!done(result)) meta.push(`incomplete`);
       if (meta.length) console.log(t(`  ${meta.join(' · ')}`, 'dim'));
+      if (hadStreamedText && result.streamed) console.log(t('  ' + separator(), 'border'));
       console.log('');
       busy = false;
 
@@ -319,9 +184,7 @@ export async function startChat({
       // agent loop via the shared chatDb — one source of truth, no dupes.
       saveSessionFn(session);
     } catch (err) {
-      spinner?.stop();
-      stopThinkingTimer();
-      breakStreamLine();
+      feed.stop();
       chatDb.addErrorMessage(err.message);
       console.log('');
       console.log(t(`  ❌ Error: ${err.message}`, 'error'));
@@ -900,6 +763,7 @@ function printHelp() {
   const rows = [
     ['/exit, /q', 'Leave the chat'],
     ['/help, /h', 'Show this help'],
+    ['Ctrl+O', 'Expand latest tool input and result'],
     ['/clear', 'Clear conversation history'],
     ['/model', 'Interactive model picker (↑/↓ + Enter) — switch live'],
     ['/model use <name>', 'Switch model by name'],

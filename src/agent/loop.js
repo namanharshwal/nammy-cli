@@ -77,7 +77,7 @@ function truncateToolResult(result) {
 }
 
 export class AgentLoop {
-  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb, onToken, onReasoning, onToolCall, onNotice }) {
+  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb, onToken, onReasoning, onToolStart, onToolCall, onNotice }) {
     this.provider = provider;
     this.modelInfo = modelInfo;
     this.session = session;
@@ -86,6 +86,7 @@ export class AgentLoop {
     this.stream = stream || false;
     this.onToken = onToken || null;
     this.onReasoning = onReasoning || null;
+    this.onToolStart = onToolStart || null;
     this.onToolCall = onToolCall || null;
     this.onNotice = onNotice || null;
     this.mcpManager = mcpManager;
@@ -351,6 +352,7 @@ export class AgentLoop {
   async executeTool(toolCall) {
     const { name, input } = toolCall;
     const start = Date.now();
+    this.onToolStart?.(name, input);
 
     let result;
     // Plan mode: read-only investigation — mutating tools are refused.

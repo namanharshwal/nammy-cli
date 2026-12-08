@@ -41,25 +41,43 @@ export class Spinner {
     this.interval = null;
     this.idx = 0;
     this.running = false;
+    this.frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+    this.lastWidth = 0;
+  }
+
+  setText(text) {
+    this.text = String(text || '');
+    if (this.running) this.render();
+  }
+
+  render() {
+    const frame = this.frames[this.idx];
+    const max = Math.max(20, (process.stdout.columns || 100) - 2);
+    const line = `${frame} ${this.text}`.slice(0, max);
+    // Erase the ENTIRE previous status line. Using text.length alone leaves
+    // suffixes behind when a short spinner replaces a long action summary.
+    process.stdout.write('\r' + line + ' '.repeat(Math.max(0, this.lastWidth - line.length)));
+    this.lastWidth = line.length;
   }
 
   start() {
     if (this.running) return;
     this.running = true;
     this.idx = 0;
-    const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-    process.stdout.write(`\r${frames[0]} ${this.text}`);
+    this.render();
     this.interval = setInterval(() => {
-      this.idx = (this.idx + 1) % frames.length;
-      process.stdout.write(`\r${frames[this.idx]} ${this.text}`);
-    }, 80);
+      this.idx = (this.idx + 1) % this.frames.length;
+      this.render();
+    }, 100);
   }
 
   stop() {
     if (!this.running) return;
     this.running = false;
     clearInterval(this.interval);
-    process.stdout.write('\r' + ' '.repeat(this.text.length + 2) + '\r');
+    this.interval = null;
+    process.stdout.write('\r' + ' '.repeat(this.lastWidth) + '\r');
+    this.lastWidth = 0;
   }
 }
 

@@ -9,6 +9,8 @@ import { AgentLoop } from '../src/agent/loop.js';
 import { OpenAICompatibleProvider } from '../src/providers/openai.js';
 import { AnthropicProvider } from '../src/providers/anthropic.js';
 import { GeminiProvider } from '../src/providers/gemini.js';
+import { ActivityFeed, collapsedSummary } from '../src/ui/activity.js';
+import { Spinner } from '../src/ui/index.js';
 
 const ROOT = process.cwd();
 const modelInfo = {
@@ -169,6 +171,48 @@ test('Anthropic and Gemini unwrap OpenAI-format tool definitions', async (t) => 
   assert.deepEqual(requests[1].body.tools[0].functionDeclarations[0].parameters, tools[0].function.parameters);
 });
 
+test('activity feed groups tools and summarizes collapsed failures', (t) => {
+  const lines = [];
+  const oldLog = console.log;
+  console.log = (...args) => lines.push(args.join(' '));
+  t.after(() => { console.log = oldLog; });
+
+  const feed = new ActivityFeed({ stream: true, autoMode: true, modelName: 'mock' });
+  feed.toolCall('bash', { command: 'node --version' }, { stdout: 'v25.0.0' });
+  feed.toolCall('bash', { command: 'npm --version' }, { stdout: '11.0.0' });
+  feed.toolCall('bash', { command: 'docker --version' }, { error: 'not installed' });
+  feed.toolCall('read', { path: 'package.json' }, { content: '{}' });
+  feed.toolCall('read', { path: 'README.md' }, { content: '# nammy' });
+  feed.stop();
+  const output = lines.join('\n');
+  assert.match(output, /Ran 3 commands/);
+  assert.match(output, /1 failed/);
+  assert.match(output, /Explored 2 files \(package\.json, README\.md\)/);
+  assert.match(output, /ctrl\+o to expand/);
+
+  const hidden = [
+    ...Array.from({ length: 5 }, () => ({ kind: 'explore', failed: false })),
+    { kind: 'edit', failed: false },
+    { kind: 'command', failed: true },
+    { kind: 'command', failed: false },
+  ];
+  assert.equal(collapsedSummary(hidden), '… 8 more actions (5 reads, 1 edit, 2 commands: 1 failed) …');
+});
+
+test('spinner erases the entire previous status width', (t) => {
+  const writes = [];
+  const oldWrite = process.stdout.write;
+  process.stdout.write = (chunk) => { writes.push(String(chunk)); return true; };
+  t.after(() => { process.stdout.write = oldWrite; });
+  const spinner = new Spinner('short');
+  spinner.start();
+  spinner.setText('x'.repeat(80));
+  spinner.setText('short');
+  spinner.stop();
+  assert.ok(writes[writes.length - 2].length > 70, 'shorter status must pad over the long previous line');
+  assert.equal(writes[writes.length - 1], `\r${' '.repeat(7)}\r`);
+});
+
 test('interactive chat renders narration recovery and non-streaming fallback', async (t) => {
   const temp = mkdtempSync(join(tmpdir(), 'nammy-chat-regression-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
@@ -193,6 +237,19 @@ test('interactive chat renders narration recovery and non-streaming fallback', a
           return { text, toolCalls: [], finishReason: 'stalled' };
         }
         if (opts.stream) throw new Error('fallback must disable streaming');
+        if (calls === 3) {
+          return {
+            text: '', finishReason: 'tool_calls',
+            toolCalls: [
+              { id: 'read-1', name: 'read', input: { path: 'package.json' } },
+              { id: 'read-2', name: 'read', input: { path: 'README.md' } },
+              { id: 'cmd-1', name: 'bash', input: { command: 'node --version' } },
+              { id: 'cmd-2', name: 'bash', input: { command: 'node --version' } },
+              { id: 'cmd-3', name: 'bash', input: { command: 'node --version' } },
+            ],
+          };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400));
         return { text: 'Recovered in chat.', toolCalls: [], finishReason: 'stop' };
       },
     };
@@ -221,10 +278,15 @@ test('interactive chat renders narration recovery and non-streaming fallback', a
   });
   let output = '';
   let stderr = '';
+  let sentExpansion = false;
   child.stdout.on('data', (chunk) => {
     output += chunk.toString();
+    if (output.includes('Ran 3 commands') && !sentExpansion) {
+      sentExpansion = true;
+      child.stdin.write('\x0f'); // Ctrl+O: expand the most recent tool result
+    }
     if (output.includes('Recovered in chat.') && !child.killed) {
-      setTimeout(() => child.stdin.write('/exit\n'), 100);
+      setTimeout(() => child.stdin.write('/exit\n'), 150);
     }
   });
   child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
@@ -248,6 +310,10 @@ test('interactive chat renders narration recovery and non-streaming fallback', a
   assert.equal(code, 0, `chat failed\nSTDOUT:\n${output}\nSTDERR:\n${stderr}`);
   assert.match(output, /agent narrated without acting/);
   assert.match(output, /retrying without streaming/);
+  assert.match(output, /Explored 2 files/);
+  assert.match(output, /Ran 3 commands/);
+  assert.match(output, /Last action: bash/);
+  assert.match(output, /Result:/);
   assert.match(output, /Recovered in chat\./);
   assert.doesNotMatch(output + stderr, /ReferenceError|spinner is not defined/);
 });
