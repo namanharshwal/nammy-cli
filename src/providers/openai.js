@@ -141,14 +141,23 @@ export class OpenAICompatibleProvider extends BaseProvider {
     const headers = { 'Content-Type': 'application/json' };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
+    opts.onStage?.('contacting');
     const res = await fetchWithRetry(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
+    }, {
+      // Non-streaming responses arrive only after the FULL generation, so a
+      // slow/cold model needs a larger deadline; recovery uses one attempt.
+      timeoutMs: wantsStream ? 120_000 : 600_000,
+      retries: wantsStream ? 2 : opts.recovery ? 0 : 1,
+      headersOnly: wantsStream,
     });
+    opts.onStage?.(wantsStream ? 'connected-stream' : 'connected-response');
 
     if (!wantsStream || !res.body) {
       const data = await res.json();
+      opts.onStage?.('receiving');
       const choice = data.choices?.[0];
       if (!choice) throw new Error(`Provider ${this.name} returned no choices`);
       const message = choice.message || {};
@@ -169,7 +178,13 @@ export class OpenAICompatibleProvider extends BaseProvider {
     let model = this.model;
     let usage = null;
     let streamError = null;
+    let received = false;
     const toolAcc = [];
+    const markReceiving = () => {
+      if (received) return;
+      received = true;
+      opts.onStage?.('receiving');
+    };
 
     for await (const payload of sseData(res.body)) {
       let evt;
@@ -185,17 +200,23 @@ export class OpenAICompatibleProvider extends BaseProvider {
       if (choice.finish_reason) finishReason = choice.finish_reason;
       const delta = choice.delta || {};
       if (delta.reasoning_content) {
+        markReceiving();
         reasoning += delta.reasoning_content;
         opts.onReasoning?.(delta.reasoning_content);
       } else if (delta.reasoning) {
+        markReceiving();
         reasoning += delta.reasoning;
         opts.onReasoning?.(delta.reasoning);
       }
       if (delta.content) {
+        markReceiving();
         text += delta.content;
         opts.onToken?.(delta.content);
       }
-      if (delta.tool_calls) accToolCalls(toolAcc, delta.tool_calls);
+      if (delta.tool_calls) {
+        markReceiving();
+        accToolCalls(toolAcc, delta.tool_calls);
+      }
     }
 
     const toolCalls = toolAcc.map((tc, i) => {

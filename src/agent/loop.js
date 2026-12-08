@@ -77,7 +77,7 @@ function truncateToolResult(result) {
 }
 
 export class AgentLoop {
-  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb, onToken, onReasoning, onToolStart, onToolCall, onNotice }) {
+  constructor({ provider, modelInfo, session, maxIterations, maxToolCallsPerTurn, stream, mcpManager, memory, confirmCallback, chatDb, onToken, onReasoning, onToolStart, onToolCall, onNotice, onStage }) {
     this.provider = provider;
     this.modelInfo = modelInfo;
     this.session = session;
@@ -89,6 +89,7 @@ export class AgentLoop {
     this.onToolStart = onToolStart || null;
     this.onToolCall = onToolCall || null;
     this.onNotice = onNotice || null;
+    this.onStage = onStage || null;
     this.mcpManager = mcpManager;
     this.memory = memory;
     this.confirmCallback = confirmCallback;
@@ -224,8 +225,10 @@ export class AgentLoop {
         temperature: this.session?.temperature ?? 0.3,
         maxTokens: this.session?.maxTokens ?? 8192,
         stream: useStream,
+        recovery: this.stream && !useStream,
         onToken: this.onToken,
         onReasoning: this.onReasoning,
+        onStage: this.onStage,
       });
       if (useStream && this.onToken) result.streamed = true;
       accumulateUsage(result.usage);
@@ -235,12 +238,14 @@ export class AgentLoop {
       // instead of repeating the same stalled request indefinitely.
       if (result.finishReason === 'stalled') {
         useStream = false;
+        this.onStage?.('fallback');
         if (result.text) messages.push({ role: 'assistant', content: result.text });
         messages.push({
           role: 'user',
           content: '<system-reminder>The previous streaming response stalled before completion. Continue the original task NOW. If the next step needs workspace information, emit the actual tool call immediately; do not repeat the introduction or narrate without acting.</system-reminder>',
         });
         this.onNotice?.('model stream stalled — retrying without streaming…');
+        iter--; // transport recovery is not a task iteration
         continue;
       }
 
@@ -284,6 +289,7 @@ export class AgentLoop {
           content: '<system-reminder>You announced an action but made no tool call. Perform it NOW: emit the actual tool call in this response. Do not narrate again.</system-reminder>',
         });
         this.onNotice?.('agent narrated without acting — continuing…');
+        iter--; // recovery nudges are not task iterations
         continue;
       }
     }

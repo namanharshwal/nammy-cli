@@ -127,6 +127,9 @@ export class ActivityFeed {
     this.streaming = stream;
     this.autoMode = autoMode;
     this.modelName = modelName;
+    this.startedAt = Date.now();
+    this.stage = 'contacting';
+    this.statusTimer = null;
     this.spinner = process.stdout.isTTY ? new Spinner('') : null;
     this.thought = null;
     this.thinkTimer = null;
@@ -153,7 +156,15 @@ export class ActivityFeed {
       if (key?.ctrl && key.name === 'o') this.expandLast();
     };
     process.stdin.on('keypress', this.keyHandler);
+    this.statusTimer = setInterval(() => {
+      if (this.running && !this.thought) this.spinner?.setText(this.statusText());
+    }, 1000);
     this.resumeStatus();
+  }
+
+  setStage(stage) {
+    this.stage = stage;
+    this.spinner?.setText(this.statusText());
   }
 
   stop() {
@@ -162,6 +173,8 @@ export class ActivityFeed {
     this.flushActionPhase();
     this.breakTextLine();
     this.stopThinkingTimer();
+    if (this.statusTimer) clearInterval(this.statusTimer);
+    this.statusTimer = null;
     if (this.groupTimer) clearTimeout(this.groupTimer);
     this.groupTimer = null;
     this.spinner?.stop();
@@ -172,12 +185,18 @@ export class ActivityFeed {
   statusText() {
     const actions = plural(this.history.length, 'action');
     const mode = this.autoMode ? 'auto' : 'ask';
+    const elapsed = Math.floor((Date.now() - this.startedAt) / 1000);
     if (this.activeTools.length > 0) {
       const current = this.activeTools[this.activeTools.length - 1];
       const parallel = this.activeTools.length > 1 ? ` +${this.activeTools.length - 1}` : '';
-      return `Running ${current.name}${parallel} · ${short(current.detail, 54)} · ${actions} · ctrl+o expand`;
+      const toolElapsed = Math.floor((Date.now() - current.startedAt) / 1000);
+      return `Running ${current.name}${parallel} · ${toolElapsed}s · ${short(current.detail, 46)} · ${actions} · ctrl+o expand`;
     }
-    return `Waiting for model… · ${mode} · ${this.modelName} · ${actions} · ctrl+o expand`;
+    const stage = this.stage === 'connected-stream' ? 'Connected · waiting for first token'
+      : this.stage === 'connected-response' ? 'Connected · generating response'
+        : this.stage === 'fallback' ? 'Stream unavailable · using standard response'
+          : this.stage === 'receiving' ? 'Receiving response' : 'Contacting provider';
+    return `${stage}… ${elapsed}s · ${mode} · ${this.modelName} · ${actions} · ctrl+o expand`;
   }
 
   resumeStatus() {
@@ -268,7 +287,7 @@ export class ActivityFeed {
 
   toolStart(name, input) {
     const info = actionInfo(name, input);
-    this.activeTools.push({ name, ...info });
+    this.activeTools.push({ name, ...info, startedAt: Date.now() });
     this.resumeStatus();
   }
 

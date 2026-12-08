@@ -10,18 +10,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * Retries: network errors, timeouts, 408/429/5xx. Honors Retry-After.
  * Returns the raw Response (ok). Throws descriptive Error otherwise.
  */
-export async function fetchWithRetry(url, options = {}, { retries = 2, timeoutMs = 120_000 } = {}) {
+export async function fetchWithRetry(url, options = {}, { retries = 2, timeoutMs = 120_000, headersOnly = false } = {}) {
   for (let attempt = 0; ; attempt++) {
     let res;
+    // Streaming responses need a deadline for HEADERS, not for the entire
+    // body. AbortSignal.timeout() otherwise aborts an active stream at 120s
+    // even while tokens are arriving normally.
+    const controller = headersOnly ? new AbortController() : null;
+    const timer = controller
+      ? setTimeout(() => controller.abort(new Error('response headers timed out')), timeoutMs)
+      : null;
     try {
-      res = await fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+      res = await fetch(url, {
+        ...options,
+        signal: controller ? controller.signal : AbortSignal.timeout(timeoutMs),
+      });
     } catch (err) {
-      const reason = err.name === 'TimeoutError' ? 'timed out' : 'network error';
+      const reason = controller?.signal.aborted || err.name === 'TimeoutError' ? 'timed out' : 'network error';
       if (attempt >= retries) {
         throw new Error(`Provider ${reason} after ${attempt + 1} attempt(s): ${err.message}`);
       }
       await sleep(1000 * 2 ** attempt);
       continue;
+    } finally {
+      // Once headers arrive, the provider's per-chunk idle watchdog owns the
+      // stream lifetime. Clearing this timer is the critical distinction.
+      if (timer) clearTimeout(timer);
     }
     if (res.ok) return res;
     const errText = await res.text().catch(() => '');

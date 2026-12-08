@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AgentLoop } from '../src/agent/loop.js';
 import { OpenAICompatibleProvider } from '../src/providers/openai.js';
+import { fetchWithRetry } from '../src/providers/base.js';
 import { AnthropicProvider } from '../src/providers/anthropic.js';
 import { GeminiProvider } from '../src/providers/gemini.js';
 import { ActivityFeed, collapsedSummary } from '../src/ui/activity.js';
@@ -60,6 +61,7 @@ test('narration-only response is continued and tool names reach the system promp
   const result = await loop.run('Inspect this project');
 
   assert.equal(result.text, 'Workspace inspection completed.');
+  assert.equal(result.iterations, 1, 'narration recovery must not consume task iterations');
   assert.equal(calls.length, 2);
   assert.match(calls[0][0].content, /- read: Read a file from the workspace/);
   assert.doesNotMatch(calls[0][0].content, /undefined: undefined/);
@@ -73,6 +75,7 @@ test('an idle SSE stream falls back to a non-streaming request and completes', a
   const oldKey = process.env.NAMMY_TEST_KEY;
   const requests = [];
   const notices = [];
+  const stages = [];
   process.env.NAMMY_STREAM_IDLE_MS = '25';
   process.env.NAMMY_TEST_KEY = 'test-key';
 
@@ -117,6 +120,7 @@ test('an idle SSE stream falls back to a non-streaming request and completes', a
     chatDb: chatDbStub(),
     onToken() {},
     onNotice: (note) => notices.push(note),
+    onStage: (stage) => stages.push(stage),
   });
   const result = await loop.run('Inspect this project');
 
@@ -126,6 +130,51 @@ test('an idle SSE stream falls back to a non-streaming request and completes', a
   assert.equal(requests[1].stream, false);
   assert.ok(requests[1].messages.some((m) => m.role === 'assistant' && m.content.includes('Let me first')));
   assert.ok(notices.some((note) => note.includes('retrying without streaming')));
+  assert.ok(stages.includes('connected-stream'));
+  assert.ok(stages.includes('connected-response'));
+  assert.ok(stages.includes('fallback'));
+  assert.equal(result.iterations, 1, 'transport recovery must not consume task iterations');
+});
+
+test('header-only deadline leaves an active response body alive', async (t) => {
+  const oldFetch = globalThis.fetch;
+  let aborted = false;
+  globalThis.fetch = async (_url, options) => {
+    const stream = new ReadableStream({
+      start(controller) {
+        options.signal.addEventListener('abort', () => {
+          aborted = true;
+          controller.error(options.signal.reason);
+        });
+        setTimeout(() => {
+          controller.enqueue(new TextEncoder().encode('complete-body'));
+          controller.close();
+        }, 70);
+      },
+    });
+    return new Response(stream, { status: 200 });
+  };
+  t.after(() => { globalThis.fetch = oldFetch; });
+
+  const response = await fetchWithRetry('https://models.test/stream', {}, {
+    retries: 0,
+    timeoutMs: 20,
+    headersOnly: true,
+  });
+  assert.equal(await response.text(), 'complete-body');
+  assert.equal(aborted, false, 'header timer must be cleared after headers arrive');
+});
+
+test('header-only deadline still rejects a missing response', async (t) => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => new Promise((_, reject) => {
+    options.signal.addEventListener('abort', () => reject(options.signal.reason));
+  });
+  t.after(() => { globalThis.fetch = oldFetch; });
+  await assert.rejects(
+    fetchWithRetry('https://models.test/missing', {}, { retries: 0, timeoutMs: 20, headersOnly: true }),
+    /Provider timed out after 1 attempt/,
+  );
 });
 
 test('Anthropic and Gemini unwrap OpenAI-format tool definitions', async (t) => {
@@ -197,6 +246,16 @@ test('activity feed groups tools and summarizes collapsed failures', (t) => {
     { kind: 'command', failed: false },
   ];
   assert.equal(collapsedSummary(hidden), '… 8 more actions (5 reads, 1 edit, 2 commands: 1 failed) …');
+});
+
+test('waiting status reports provider stage and elapsed time', () => {
+  const feed = new ActivityFeed({ stream: true, autoMode: true, modelName: 'nvidia' });
+  feed.startedAt = Date.now() - 12_000;
+  feed.setStage('connected-stream');
+  assert.match(feed.statusText(), /Connected · waiting for first token… 12s/);
+  feed.toolStart('bash', { command: 'node --version' });
+  assert.match(feed.statusText(), /Running bash · 0s/);
+  feed.stop();
 });
 
 test('spinner erases the entire previous status width', (t) => {

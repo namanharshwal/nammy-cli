@@ -136,6 +136,7 @@ export async function startChat({
         maxIterations: session.maxIterations,
         stream, mcpManager, memory, confirmCallback, chatDb,
         onNotice: (note) => feed.notice(note),
+        onStage: (stage) => feed.setStage(stage),
         onReasoning: (delta) => feed.reasoning(delta),
         onToken: (delta) => feed.token(delta),
         onToolStart: (name, input) => feed.toolStart(name, input),
